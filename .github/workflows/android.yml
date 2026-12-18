@@ -41,7 +41,6 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" >/dev/null 2>&1 || true
           echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
 
       - name: Install dependencies
         run: npm install
@@ -82,7 +81,7 @@ jobs:
           done
           head -60 "$MANIFEST"
 
-      - name: Add AIKit dependency + ABI filter
+      - name: Add AIKit dependency
         run: |
           cd android
           python3 - << 'EOF'
@@ -92,11 +91,6 @@ jobs:
               s = s.replace('dependencies {', """dependencies {
               implementation files('libs/AIKit.aar')
           """, 1)
-          if 'arm64-v8a' not in s:
-              s = s.replace('buildTypes {', """ndk {
-              abiFilters 'arm64-v8a'
-          }
-          buildTypes {""", 1)
           open(p, 'w').write(s)
           EOF
           grep -A5 '^dependencies' app/build.gradle | head -20
