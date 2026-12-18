@@ -364,7 +364,10 @@ jobs:
                               try {
                                   JSONObject json = new JSONObject(result);
                                   String text = json.optString("partial", json.optString("text", ""));
-                                  if (!text.isEmpty() && text.contains(WAKE_WORD)) {
+                                  if (!text.isEmpty() && DEBUG_SHOW_TEXT) {
+                                      toast("听到: " + text);
+                                  }
+                                  if (!text.isEmpty() && matchWakeWord(text)) {
                                       Log.i(TAG, "唤醒词命中: " + text);
                                       pauseRequested.set(true);
                                       if (audioRecord != null) {
