@@ -48,6 +48,54 @@ jobs:
           fi
           head -30 "$MANIFEST"
 
+      - name: Ensure keystore exists
+        run: |
+          mkdir -p keystore
+          if [ ! -f keystore/my-release.keystore ]; then
+            keytool -genkey -v -keystore keystore/my-release.keystore \
+              -alias my-key -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass memoryai2024 -keypass memoryai2024 \
+              -dname "CN=MemoryAI, OU=Dev, O=MemoryAI, L=City, S=State, C=CN"
+            git config user.email "actions@github.com"
+            git config user.name "GitHub Actions"
+            git add keystore/my-release.keystore
+            git commit -m "Add fixed keystore for APK signing [skip ci]"
+            git push
+          fi
+
+      - name: Configure signing and versionCode
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          cp keystore/my-release.keystore android/app/my-release.keystore
+          cd android
+          python3 - << 'EOF'
+          import re, os
+          p = 'app/build.gradle'
+          s = open(p).read()
+
+          if 'my-release.keystore' not in s:
+              signing_block = """
+              signingConfigs {
+                  release {
+                      storeFile file('my-release.keystore')
+                      storePassword 'memoryai2024'
+                      keyAlias 'my-key'
+                      keyPassword 'memoryai2024'
+                  }
+              }
+              """
+              s = s.replace('android {', 'android {\n' + signing_block, 1)
+
+          if 'debug {' not in s:
+              s = s.replace('buildTypes {', 'buildTypes {\n        debug {\n            signingConfig signingConfigs.release\n        }', 1)
+
+          vc = os.environ.get('VERSION_CODE', '1')
+          s = re.sub(r'versionCode\s+\d+', f'versionCode {vc}', s)
+
+          open(p, 'w').write(s)
+          EOF
+
       - name: Build Debug APK
         run: |
           cd android
