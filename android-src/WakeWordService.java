@@ -183,7 +183,10 @@ public class WakeWordService extends Service {
                                     try { audioRecord.stop(); audioRecord.release(); } catch (Throwable t) {}
                                     audioRecord = null;
                                 }
-                                if (onWakeCallback != null) onWakeCallback.run();
+                                if (onWakeCallback != null) {
+                                    final Runnable cb = onWakeCallback;
+                                    new Handler(Looper.getMainLooper()).post(cb);
+                                }
                             }
                         }
                     } catch (Throwable t) {
