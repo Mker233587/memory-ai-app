@@ -94,5 +94,49 @@ public class WakeWordService extends Service {
         return START_STICKY;
     }
 
-    // TODO: 后半部分（listenLoop 剩余 / copyAssets / buildNotification / onDestroy / onBind）待追加
+    private void copyAssets(String assetPath, File targetDir) throws Exception {
+        if (!targetDir.exists()) targetDir.mkdirs();
+        String[] files = getAssets().list(assetPath);
+        if (files == null || files.length == 0) return;
+        for (String file : files) {
+            String subPath = assetPath + "/" + file;
+            File target = new File(targetDir, file);
+            String[] subFiles = getAssets().list(subPath);
+            if (subFiles != null && subFiles.length > 0) {
+                copyAssets(subPath, target);
+            } else {
+                try (InputStream is = getAssets().open(subPath);
+                     FileOutputStream fos = new FileOutputStream(target)) {
+                    byte[] buf = new byte[4096];
+                    int len;
+                    while ((len = is.read(buf)) > 0) fos.write(buf, 0, len);
+                }
+            }
+        }
+    }
+
+    private Notification buildNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "唤醒监听", NotificationManager.IMPORTANCE_LOW);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.createNotificationChannel(ch);
+        }
+        return new Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("记忆助理")
+            .setContentText("正在监听唤醒词（你好小智）...")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .build();
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        if (listenThread != null) {
+            try { listenThread.interrupt(); } catch (Throwable t) {}
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
 }
