@@ -76,6 +76,7 @@ public class WakeWordService extends Service {
                 startForeground(NOTIFICATION_ID, n);
             }
         } catch (Throwable t) {
+            Log.e(TAG, "startForeground 失败: " + t.getMessage(), t);
             toast("前台服务启动失败：" + t.getMessage());
             stopSelf();
         }
@@ -90,6 +91,7 @@ public class WakeWordService extends Service {
             listenThread = new Thread(this::listenLoop, "WakeWordListener");
             listenThread.start();
         } catch (Throwable t) {
+            Log.e(TAG, "onStartCommand 失败: " + t.getMessage(), t);
             toast("启动监听线程失败：" + t.getMessage());
             stopSelf();
         }
@@ -98,7 +100,6 @@ public class WakeWordService extends Service {
 
     private void listenLoop() {
         try {
-            toast("进入监听线程，准备资源");
             workDir = getFilesDir().getAbsolutePath() + "/iflytek/";
             resDir = workDir + "ivw/";
             prepareResources();
@@ -111,46 +112,30 @@ public class WakeWordService extends Service {
                     .workDir(workDir)
                     .ability(AiKitConfig.ABILITY_ID)
                     .build();
-
-            // 先注册监听，再初始化（避免错过回调）
             AiHelper.getInst().registerListener(new CoreListener() {
                 @Override
                 public void onAuthStateChange(ErrType type, int code) {
                     Log.i(TAG, "Auth state: " + type + " code=" + code);
-                    toast("Auth回调: " + type + " code=" + code);
                     if (type == ErrType.AUTH && code == 0) {
                         engineReady = true;
-                        Log.i(TAG, "AIKit 授权成功");
                     } else if (type == ErrType.AUTH) {
-                        Log.e(TAG, "AIKit 授权失败 code=" + code);
                         toast("讯飞授权失败 code=" + code);
                     }
                 }
             });
             AiHelper.getInst().registerListener(AiKitConfig.ABILITY_ID, aiListener);
+            AiHelper.getInst().initEntry(getApplicationContext(), params);
 
-            toast("开始调用 initEntry");
-            new Thread(() -> {
-                try {
-                    AiHelper.getInst().initEntry(getApplicationContext(), params);
-                    Log.i(TAG, "initEntry 返回");
-                } catch (Throwable t) {
-                    Log.e(TAG, "initEntry 异常", t);
-                    toast("initEntry 异常: " + t.getMessage());
-                }
-            }).start();
-
-            for (int i = 0; i < 30 && !engineReady && running; i++) {
+            for (int i = 0; i < 60 && !engineReady && running; i++) {
                 try { Thread.sleep(500); } catch (InterruptedException ie) { break; }
             }
             if (!engineReady) {
-                toast("等待授权超时（未收到 AUTH code=0）");
+                Log.e(TAG, "AIKit 授权超时，未就绪");
                 return;
             }
-            if (!running) return;
 
             if (!writeKeywordFile()) {
-                toast("写唤醒词文件失败");
+                Log.e(TAG, "写 keyword.txt 失败");
                 return;
             }
 
@@ -180,7 +165,7 @@ public class WakeWordService extends Service {
                         continue;
                     }
                     audioRecord.startRecording();
-                    toast("开始监听（AIKit）");
+                    Log.i(TAG, "开始监听（AIKit）");
 
                     byte[] buffer = new byte[BUFFER_SIZE];
                     while (running && !pauseRequested.get()) {
@@ -198,27 +183,19 @@ public class WakeWordService extends Service {
             }
         } catch (Throwable t) {
             Log.e(TAG, "监听失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
-            toast("唤醒监听异常：" + t.getClass().getSimpleName() + " " + t.getMessage());
+            toast("唤醒监听异常：" + t.getMessage());
         }
     }
 
     private void prepareResources() throws Exception {
         File ivwDir = new File(resDir);
         if (!ivwDir.exists()) ivwDir.mkdirs();
-
         String[] assets = getAssets().list("aikit-res/ivw");
-        if (assets == null || assets.length == 0) {
-            Log.e(TAG, "assets/aikit-res/ivw 为空");
-            return;
-        }
-
+        if (assets == null || assets.length == 0) return;
         for (String name : assets) {
             String subPath = "aikit-res/ivw/" + name;
             String[] sub = getAssets().list(subPath);
-            if (sub != null && sub.length > 0) {
-                Log.i(TAG, "跳过子目录: " + name);
-                continue;
-            }
+            if (sub != null && sub.length > 0) continue;
             File target = new File(ivwDir, name);
             if (target.exists() && target.length() > 0) continue;
             try (InputStream is = getAssets().open(subPath);
@@ -228,7 +205,6 @@ public class WakeWordService extends Service {
                 while ((len = is.read(buf)) > 0) fos.write(buf, 0, len);
             }
         }
-        Log.i(TAG, "资源已准备到 " + resDir);
     }
 
     private boolean writeKeywordFile() {
@@ -325,7 +301,6 @@ public class WakeWordService extends Service {
                     pauseRequested.set(true);
                     releaseAudio();
                     endSession();
-                    // 等 300ms 让 AudioRecord / AIKit 彻底释放麦克风，再通知 WebView 录音
                     if (onWakeCallback != null) {
                         new Handler(Looper.getMainLooper()).postDelayed(onWakeCallback, 300);
                     }
@@ -336,6 +311,7 @@ public class WakeWordService extends Service {
         public void onEvent(int i, int i1, List<AiResponse> list, Object o) {}
         @Override
         public void onError(int abilityId, int errCode, String msg, Object o) {
+            Log.e(TAG, "onError ability=" + abilityId + " err=" + errCode + " msg=" + msg);
             toast("AIKit onError: " + errCode + " " + msg);
         }
     };
