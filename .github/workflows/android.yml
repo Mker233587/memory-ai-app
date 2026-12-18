@@ -29,29 +29,23 @@ jobs:
           ROOT=$(find aikit-extract -maxdepth 1 -type d -name "AIKit_*" | head -1)
           echo "ROOT=$ROOT"
 
-          echo "===== readme.txt ====="
-          cat "$ROOT/readme.txt" 2>/dev/null | head -80
+          echo "===== IVWActivity.java (FULL) ====="
+          cat "$ROOT/demo/app/src/main/java/com/iflytek/aeesdkdemo/ivw/IVWActivity.java"
 
-          echo "===== keyword1.txt ====="
-          cat "$ROOT/resource/ivw/keyword1.txt" 2>/dev/null | head -40
-          echo "----- keyword1.txt hex -----"
-          head -c 200 "$ROOT/resource/ivw/keyword1.txt" 2>/dev/null | xxd | head -20
+          echo "===== demo app/build.gradle ====="
+          cat "$ROOT/demo/app/build.gradle"
 
-          echo "===== demo Java file list ====="
-          find "$ROOT/demo/app/src/main/java" -name "*.java" | sort
+          echo "===== demo AndroidManifest.xml ====="
+          cat "$ROOT/demo/app/src/main/AndroidManifest.xml"
 
-          echo "===== demo Java sources ====="
-          for f in $(find "$ROOT/demo/app/src/main/java" -name "*.java" | sort); do
-            echo "----- FILE: $f -----"
-            cat "$f"
-            echo "----- END $f -----"
-          done
+          echo "===== demo strings.xml ====="
+          cat "$ROOT/demo/app/src/main/res/values/strings.xml"
 
-          echo "===== demo build.gradle ====="
-          cat "$ROOT/demo/app/build.gradle" 2>/dev/null | head -100
+          echo "===== demo root build.gradle ====="
+          cat "$ROOT/demo/build.gradle"
 
-          echo "===== demo AndroidManifest ====="
-          cat "$ROOT/demo/app/src/main/AndroidManifest.xml" 2>/dev/null | head -80
+          echo "===== demo gradle.properties ====="
+          cat "$ROOT/demo/gradle.properties"
 
       - name: Setup Node
         uses: actions/setup-node@v4
