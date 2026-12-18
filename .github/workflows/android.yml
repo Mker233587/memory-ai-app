@@ -420,7 +420,7 @@ jobs:
                   }
                   return new Notification.Builder(this, CHANNEL_ID)
                       .setContentTitle("记忆助理")
-                      .setContentText("正在监听唤醒词（小智）...")
+                      .setContentText("正在监听唤醒词（你好小智）...")
                       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                       .build();
               }
