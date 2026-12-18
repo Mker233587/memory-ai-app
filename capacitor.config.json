@@ -1,0 +1,12 @@
+{
+  "appId": "dev.memoryai.app",
+  "appName": "记忆AI",
+  "webDir": "www",
+  "server": {
+    "url": "https://memory-ai.pages.dev/chat.html",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
