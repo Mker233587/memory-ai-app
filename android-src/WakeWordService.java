@@ -94,6 +94,104 @@ public class WakeWordService extends Service {
         return START_STICKY;
     }
 
+    private void listenLoop() {
+        try {
+            Log.i(TAG, "listenLoop 开始");
+            File modelDir = new File(getFilesDir(), "vosk-model-cn");
+            if (!modelDir.exists() || modelDir.list() == null || modelDir.list().length == 0) {
+                Log.i(TAG, "复制模型到 " + modelDir.getAbsolutePath());
+                copyAssets("model-cn", modelDir);
+            }
+            Log.i(TAG, "模型文件就绪，开始 new Model()");
+            model = new Model(modelDir.getAbsolutePath());
+            Log.i(TAG, "Model 加载成功");
+            recognizer = new Recognizer(model, SAMPLE_RATE);
+            Log.i(TAG, "Recognizer 创建成功");
+
+            int bufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+
+            while (running) {
+                if (pauseRequested.get()) {
+                    if (audioRecord != null) {
+                        try { audioRecord.stop(); audioRecord.release(); } catch (Throwable t) {}
+                        audioRecord = null;
+                    }
+                    try { Thread.sleep(300); } catch (InterruptedException ie) { break; }
+                    continue;
+                }
+
+                if (audioRecord == null) {
+                    try {
+                        audioRecord = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT, bufSize * 2);
+                        if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) {
+                            audioRecord.release(); audioRecord = null;
+                            try { Thread.sleep(1000); } catch (InterruptedException ie) { break; }
+                            continue;
+                        }
+                        audioRecord.startRecording();
+                        recognizer.reset();
+                        Log.i(TAG, "开始监听");
+                    } catch (Throwable t) {
+                        Log.e(TAG, "AudioRecord 启动失败: " + t.getMessage(), t);
+                        try { Thread.sleep(1000); } catch (InterruptedException ie) { break; }
+                        continue;
+                    }
+                }
+
+                byte[] buffer = new byte[4096];
+                int n;
+                try {
+                    n = audioRecord.read(buffer, 0, buffer.length);
+                } catch (Throwable t) {
+                    Log.e(TAG, "AudioRecord read 失败: " + t.getMessage(), t);
+                    try { audioRecord.release(); } catch (Throwable t2) {}
+                    audioRecord = null;
+                    continue;
+                }
+
+                if (n > 0) {
+                    boolean isFinal;
+                    String result;
+                    try {
+                        isFinal = recognizer.acceptWaveForm(buffer, n);
+                        result = isFinal ? recognizer.getResult() : recognizer.getPartialResult();
+                    } catch (Throwable t) {
+                        Log.e(TAG, "识别失败: " + t.getMessage(), t);
+                        continue;
+                    }
+                    try {
+                        JSONObject json = new JSONObject(result);
+                        String text = json.optString("partial", json.optString("text", ""));
+                        if (!text.isEmpty() && DEBUG_SHOW_TEXT) {
+                            toast("听到: " + text);
+                        }
+                        if (!text.isEmpty() && matchWakeWord(text)) {
+                            Log.i(TAG, "唤醒词命中: " + text);
+                            pauseRequested.set(true);
+                            if (audioRecord != null) {
+                                try { audioRecord.stop(); audioRecord.release(); } catch (Throwable t) {}
+                                audioRecord = null;
+                            }
+                            if (onWakeCallback != null) onWakeCallback.run();
+                        }
+                    } catch (Throwable t) {
+                        Log.e(TAG, "解析识别结果失败: " + t.getMessage());
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "监听失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
+            toast("唤醒监听失败：" + t.getClass().getSimpleName() + " " + (t.getMessage() == null ? "" : t.getMessage()));
+        } finally {
+            try { if (audioRecord != null) { audioRecord.stop(); audioRecord.release(); } } catch (Throwable t) {}
+            try { if (recognizer != null) recognizer.close(); } catch (Throwable t) {}
+            try { if (model != null) model.close(); } catch (Throwable t) {}
+        }
+    }
+
     private void copyAssets(String assetPath, File targetDir) throws Exception {
         if (!targetDir.exists()) targetDir.mkdirs();
         String[] files = getAssets().list(assetPath);
