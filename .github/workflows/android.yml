@@ -51,6 +51,50 @@ jobs:
           fi
           head -40 "$MANIFEST"
 
+      - name: Patch TTS support
+        run: |
+          MAIN_ACTIVITY=$(find android/app/src/main/java -name "MainActivity.java" | head -1)
+          echo "MainActivity: $MAIN_ACTIVITY"
+          PACKAGE=$(head -1 "$MAIN_ACTIVITY" | sed -n 's/^package \(.*\);/\1/p')
+          echo "Package: $PACKAGE"
+          cat > "$MAIN_ACTIVITY" << EOF
+          package $PACKAGE;
+
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.webkit.JavascriptInterface;
+          import com.getcapacitor.BridgeActivity;
+          import java.util.Locale;
+
+          public class MainActivity extends BridgeActivity {
+              private TextToSpeech tts;
+
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  tts = new TextToSpeech(this, status -> {
+                      if (status == TextToSpeech.SUCCESS) {
+                          tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                      }
+                  });
+                  getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "AndroidTTS");
+              }
+
+              class TtsBridge {
+                  @JavascriptInterface
+                  public void speak(String text) {
+                      if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.currentTimeMillis());
+                  }
+
+                  @JavascriptInterface
+                  public void stop() {
+                      if (tts != null) tts.stop();
+                  }
+              }
+          }
+          EOF
+          head -50 "$MAIN_ACTIVITY"
+
       - name: Ensure keystore exists
         run: |
           mkdir -p keystore
