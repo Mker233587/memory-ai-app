@@ -90,6 +90,7 @@ public class WakeWordService extends Service {
             listenThread.start();
         } catch (Throwable t) {
             Log.e(TAG, "onStartCommand 失败: " + t.getMessage(), t);
+            toast("启动监听线程失败：" + t.getMessage());
             stopSelf();
         }
         return START_STICKY;
@@ -107,6 +108,7 @@ public class WakeWordService extends Service {
                     .apiKey(AiKitConfig.APIKEY)
                     .apiSecret(AiKitConfig.APISECRET)
                     .workDir(workDir)
+                    .ability(AiKitConfig.ABILITY_ID)
                     .build();
             AiHelper.getInst().initEntry(getApplicationContext(), params);
             AiHelper.getInst().registerListener(new CoreListener() {
@@ -118,7 +120,7 @@ public class WakeWordService extends Service {
                         Log.i(TAG, "AIKit 授权成功");
                     } else if (type == ErrType.AUTH) {
                         Log.e(TAG, "AIKit 授权失败 code=" + code);
-                        toast("讯飞授权失败 code=" + code);
+                        toast("讯飞授权失败 code=" + code + "（检查联网/装机量/凭据）");
                     }
                 }
             });
@@ -129,11 +131,13 @@ public class WakeWordService extends Service {
             }
             if (!engineReady) {
                 Log.e(TAG, "AIKit 授权超时，未就绪");
+                toast("讯飞授权超时，请确认手机联网后重试");
                 return;
             }
 
             if (!writeKeywordFile()) {
                 Log.e(TAG, "写 keyword.txt 失败");
+                toast("写唤醒词文件失败");
                 return;
             }
 
@@ -181,22 +185,31 @@ public class WakeWordService extends Service {
             }
         } catch (Throwable t) {
             Log.e(TAG, "监听失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
-            toast("唤醒监听失败：" + t.getMessage());
+            toast("唤醒监听失败：" + t.getClass().getSimpleName() + " " + t.getMessage());
         }
     }
 
     private void prepareResources() throws Exception {
         File ivwDir = new File(resDir);
         if (!ivwDir.exists()) ivwDir.mkdirs();
+
         String[] assets = getAssets().list("aikit-res/ivw");
         if (assets == null || assets.length == 0) {
             Log.e(TAG, "assets/aikit-res/ivw 为空");
             return;
         }
+
         for (String name : assets) {
+            String subPath = "aikit-res/ivw/" + name;
+            String[] sub = getAssets().list(subPath);
+            if (sub != null && sub.length > 0) {
+                // AudioCache 等子目录跳过，SDK 自己创建
+                Log.i(TAG, "跳过子目录: " + name);
+                continue;
+            }
             File target = new File(ivwDir, name);
             if (target.exists() && target.length() > 0) continue;
-            try (InputStream is = getAssets().open("aikit-res/ivw/" + name);
+            try (InputStream is = getAssets().open(subPath);
                  FileOutputStream fos = new FileOutputStream(target)) {
                 byte[] buf = new byte[4096];
                 int len;
@@ -227,12 +240,14 @@ public class WakeWordService extends Service {
             int ret = AiHelper.getInst().loadData(AiKitConfig.ABILITY_ID, custom.build());
             if (ret != 0) {
                 Log.e(TAG, "loadData 失败: " + ret);
+                toast("AIKit loadData 失败: " + ret);
                 return false;
             }
             int[] idxs = {0};
             ret = AiHelper.getInst().specifyDataSet(AiKitConfig.ABILITY_ID, "key_word", idxs);
             if (ret != 0) {
                 Log.e(TAG, "specifyDataSet 失败: " + ret);
+                toast("AIKit specifyDataSet 失败: " + ret);
                 return false;
             }
             AiRequest.Builder params = AiRequest.builder();
@@ -240,13 +255,16 @@ public class WakeWordService extends Service {
             params.param("gramLoad", true);
             aiHandle = AiHelper.getInst().start(AiKitConfig.ABILITY_ID, params.build(), null);
             if (aiHandle == null || aiHandle.getCode() != 0) {
-                Log.e(TAG, "start 失败: " + (aiHandle == null ? "null" : aiHandle.getCode()));
+                int code = aiHandle == null ? -1 : aiHandle.getCode();
+                Log.e(TAG, "start 失败: " + code);
+                toast("AIKit start 失败: " + code);
                 aiHandle = null;
                 return false;
             }
             return true;
         } catch (Throwable t) {
             Log.e(TAG, "startSession 异常: " + t.getMessage(), t);
+            toast("AIKit startSession 异常: " + t.getMessage());
             return false;
         }
     }
@@ -265,9 +283,7 @@ public class WakeWordService extends Service {
 
     private void endSession() {
         if (aiHandle != null) {
-            try {
-                AiHelper.getInst().end(aiHandle);
-            } catch (Throwable t) {}
+            try { AiHelper.getInst().end(aiHandle); } catch (Throwable t) {}
             aiHandle = null;
         }
     }
@@ -305,6 +321,7 @@ public class WakeWordService extends Service {
         @Override
         public void onError(int abilityId, int errCode, String msg, Object o) {
             Log.e(TAG, "onError ability=" + abilityId + " err=" + errCode + " msg=" + msg);
+            toast("AIKit onError: " + errCode + " " + msg);
         }
     };
 
