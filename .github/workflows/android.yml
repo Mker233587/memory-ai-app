@@ -22,20 +22,36 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/releases/tags/aikit-sdk" \
             | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['assets'][0]['url'])")
-          echo "Asset URL: $ASSET_URL"
           curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/octet-stream" "$ASSET_URL" -o aikit-sdk.zip
-          ls -lh aikit-sdk.zip
-          mkdir -p aikit-extract
+          rm -rf aikit-extract && mkdir -p aikit-extract
           unzip -q -o aikit-sdk.zip -d aikit-extract
-          echo "===== ZIP TREE (depth 3) ====="
-          find aikit-extract -maxdepth 3 | sort
-          echo "===== AAR files ====="
-          find aikit-extract -iname "*.aar" | sort
-          echo "===== resource dirs ====="
-          find aikit-extract -type d -iname "*resource*" | sort
-          echo "===== keyword / demo ====="
-          find aikit-extract -iname "*keyword*" -o -iname "*demo*" | sort | head -50
+          ROOT=$(find aikit-extract -maxdepth 1 -type d -name "AIKit_*" | head -1)
+          echo "ROOT=$ROOT"
+
+          echo "===== readme.txt ====="
+          cat "$ROOT/readme.txt" 2>/dev/null | head -80
+
+          echo "===== keyword1.txt ====="
+          cat "$ROOT/resource/ivw/keyword1.txt" 2>/dev/null | head -40
+          echo "----- keyword1.txt hex -----"
+          head -c 200 "$ROOT/resource/ivw/keyword1.txt" 2>/dev/null | xxd | head -20
+
+          echo "===== demo Java file list ====="
+          find "$ROOT/demo/app/src/main/java" -name "*.java" | sort
+
+          echo "===== demo Java sources ====="
+          for f in $(find "$ROOT/demo/app/src/main/java" -name "*.java" | sort); do
+            echo "----- FILE: $f -----"
+            cat "$f"
+            echo "----- END $f -----"
+          done
+
+          echo "===== demo build.gradle ====="
+          cat "$ROOT/demo/app/build.gradle" 2>/dev/null | head -100
+
+          echo "===== demo AndroidManifest ====="
+          cat "$ROOT/demo/app/src/main/AndroidManifest.xml" 2>/dev/null | head -80
 
       - name: Setup Node
         uses: actions/setup-node@v4
