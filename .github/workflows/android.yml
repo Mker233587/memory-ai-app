@@ -40,6 +40,14 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Patch RECORD_AUDIO permission
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'RECORD_AUDIO' "$MANIFEST"; then
+            sed -i '0,/<application/s|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application|' "$MANIFEST"
+          fi
+          head -30 "$MANIFEST"
+
       - name: Build Debug APK
         run: |
           cd android
