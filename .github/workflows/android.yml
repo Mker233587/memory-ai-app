@@ -244,6 +244,14 @@ jobs:
               public static void requestPause() { pauseRequested.set(true); }
               public static void requestResume() { pauseRequested.set(false); }
 
+              private boolean matchWakeWord(String text) {
+                  if (text == null || text.isEmpty()) return false;
+                  for (String w : WAKE_WORDS) {
+                      if (text.contains(w)) return true;
+                  }
+                  return false;
+              }
+
               private void toast(String msg) {
                   try {
                       new Handler(Looper.getMainLooper()).post(() -> {
