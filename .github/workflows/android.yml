@@ -15,38 +15,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Explore AIKit SDK
-        run: |
-          set -e
-          ASSET_URL=$(curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/releases/tags/aikit-sdk" \
-            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['assets'][0]['url'])")
-          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/octet-stream" "$ASSET_URL" -o aikit-sdk.zip
-          rm -rf aikit-extract && mkdir -p aikit-extract
-          unzip -q -o aikit-sdk.zip -d aikit-extract
-          ROOT=$(find aikit-extract -maxdepth 1 -type d -name "AIKit_*" | head -1)
-          echo "ROOT=$ROOT"
-
-          echo "===== IVWActivity.java (FULL) ====="
-          cat "$ROOT/demo/app/src/main/java/com/iflytek/aeesdkdemo/ivw/IVWActivity.java"
-
-          echo "===== demo app/build.gradle ====="
-          cat "$ROOT/demo/app/build.gradle"
-
-          echo "===== demo AndroidManifest.xml ====="
-          cat "$ROOT/demo/app/src/main/AndroidManifest.xml"
-
-          echo "===== demo strings.xml ====="
-          cat "$ROOT/demo/app/src/main/res/values/strings.xml"
-
-          echo "===== demo root build.gradle ====="
-          cat "$ROOT/demo/build.gradle"
-
-          echo "===== demo gradle.properties ====="
-          cat "$ROOT/demo/gradle.properties"
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -72,6 +40,26 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Download AIKit SDK from Release
+        run: |
+          set -e
+          ASSET_URL=$(curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/aikit-sdk" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['assets'][0]['url'])")
+          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/octet-stream" "$ASSET_URL" -o aikit-sdk.zip
+          rm -rf aikit-extract && mkdir -p aikit-extract
+          unzip -q -o aikit-sdk.zip -d aikit-extract
+          ROOT=$(find aikit-extract -maxdepth 1 -type d -name "AIKit_*" | head -1)
+          echo "ROOT=$ROOT"
+          mkdir -p android/app/libs
+          cp "$ROOT/SDK/AIKit.aar" android/app/libs/AIKit.aar
+          ls -lh android/app/libs/AIKit.aar
+          mkdir -p android/app/src/main/assets/aikit-res/ivw
+          cp -r "$ROOT/resource/ivw/"* android/app/src/main/assets/aikit-res/ivw/
+          ls -la android/app/src/main/assets/aikit-res/ivw/
+
       - name: Patch permissions (audio + wake)
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
@@ -82,25 +70,21 @@ jobs:
           done
           head -60 "$MANIFEST"
 
-      - name: Download Vosk model (small cn)
-        run: |
-          wget -q https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
-          unzip -q vosk-model-small-cn-0.22.zip
-          mkdir -p android/app/src/main/assets/model-cn
-          cp -r vosk-model-small-cn-0.22/* android/app/src/main/assets/model-cn/
-          ls -la android/app/src/main/assets/model-cn/
-
-      - name: Add Vosk dependency
+      - name: Add AIKit dependency + ABI filter
         run: |
           cd android
           python3 - << 'EOF'
           p = 'app/build.gradle'
           s = open(p).read()
-          if 'vosk-android' not in s:
+          if 'AIKit.aar' not in s:
               s = s.replace('dependencies {', """dependencies {
-              implementation 'com.alphacephei:vosk-android:0.3.47@aar'
-              implementation 'net.java.dev.jna:jna:5.13.0@aar'
+              implementation files('libs/AIKit.aar')
           """, 1)
+          if 'arm64-v8a' not in s:
+              s = s.replace('buildTypes {', """ndk {
+              abiFilters 'arm64-v8a'
+          }
+          buildTypes {""", 1)
           open(p, 'w').write(s)
           EOF
           grep -A5 '^dependencies' app/build.gradle | head -20
@@ -113,9 +97,19 @@ jobs:
           echo "Real package: $REAL_PACKAGE"
           cp android-src/MainActivity.java "$MAIN_DIR/MainActivity.java"
           cp android-src/WakeWordService.java "$MAIN_DIR/WakeWordService.java"
-          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java"
+          cp android-src/AiKitConfig.java "$MAIN_DIR/AiKitConfig.java"
+          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/AiKitConfig.java"
           head -3 "$MAIN_DIR/MainActivity.java"
           head -3 "$MAIN_DIR/WakeWordService.java"
+
+      - name: Inject iFlytek secrets into AiKitConfig
+        run: |
+          MAIN_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java" | head -1))
+          CFG="$MAIN_DIR/AiKitConfig.java"
+          sed -i "s|__APPID__|${{ secrets.IFLYTEK_APPID }}|g" "$CFG"
+          sed -i "s|__APIKEY__|${{ secrets.IFLYTEK_APIKEY }}|g" "$CFG"
+          sed -i "s|__APISECRET__|${{ secrets.IFLYTEK_APISECRET }}|g" "$CFG"
+          grep -n 'APPID\|APIKEY\|APISECRET' "$CFG" | head -10
 
       - name: Register WakeWordService in Manifest
         run: |
