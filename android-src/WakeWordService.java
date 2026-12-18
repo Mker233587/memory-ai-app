@@ -51,6 +51,7 @@ public class WakeWordService extends Service {
     private volatile boolean engineReady = false;
     private String workDir;
     private String resDir;
+    private long lastWakeTime = 0;
 
     public static void requestPause() { pauseRequested.set(true); }
     public static void requestResume() { pauseRequested.set(false); }
@@ -314,12 +315,19 @@ public class WakeWordService extends Service {
                 try { val = new String(r.getValue(), "UTF-8"); } catch (Exception e) {}
                 Log.i(TAG, "onResult key=" + key + " value=" + val);
                 if ("func_wake_up".equals(key) || "func_pre_wakeup".equals(key)) {
-                    toast("唤醒命中: " + val);
+                    long now = System.currentTimeMillis();
+                    if (now - lastWakeTime < 1500) {
+                        Log.i(TAG, "唤醒过于频繁，忽略");
+                        return;
+                    }
+                    lastWakeTime = now;
+                    Log.i(TAG, "唤醒命中: " + val);
                     pauseRequested.set(true);
                     releaseAudio();
                     endSession();
+                    // 等 300ms 让 AudioRecord / AIKit 彻底释放麦克风，再通知 WebView 录音
                     if (onWakeCallback != null) {
-                        new Handler(Looper.getMainLooper()).post(onWakeCallback);
+                        new Handler(Looper.getMainLooper()).postDelayed(onWakeCallback, 300);
                     }
                 }
             }
