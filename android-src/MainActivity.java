@@ -1,4 +1,4 @@
-package com.PLACEHOLDER;
+package dev.memoryai.app;
 
 import android.Manifest;
 import android.content.Intent;
