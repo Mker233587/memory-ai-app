@@ -1,4 +1,4 @@
-package com.PLACEHOLDER;
+package dev.memoryai.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -29,9 +29,17 @@ public class WakeWordService extends Service {
     private static final String TAG = "WakeWordService";
     private static final String CHANNEL_ID = "wakeword";
     private static final int NOTIFICATION_ID = 1001;
-    private static final String[] WAKE_WORDS = {"小智", "你好小智", "小智小智", "小志", "小知", "小治", "小至", "小智啊", "你好小志", "你好小知", "小智你好"};
-    private static final boolean DEBUG_SHOW_TEXT = true;
     private static final int SAMPLE_RATE = 16000;
+
+    // 唤醒词数组：命中任意一个即唤醒（含同音近似，提高鲁棒性）
+    private static final String[] WAKE_WORDS = {
+        "你好小智", "你好小志", "你好小致", "你好小知", "你好晓智",
+        "你好小芝", "你好小枝", "你好小至",
+        "小智小智", "小志小志", "小智同学"
+    };
+
+    // 是否显示每次识别的 Toast（调试用，正式可改 false）
+    private static final boolean DEBUG_SHOW_TEXT = true;
 
     public static Runnable onWakeCallback;
     private static final AtomicBoolean pauseRequested = new AtomicBoolean(false);
@@ -45,20 +53,20 @@ public class WakeWordService extends Service {
     public static void requestPause() { pauseRequested.set(true); }
     public static void requestResume() { pauseRequested.set(false); }
 
-    private boolean matchWakeWord(String text) {
-        if (text == null || text.isEmpty()) return false;
-        for (String w : WAKE_WORDS) {
-            if (text.contains(w)) return true;
-        }
-        return false;
-    }
-
     private void toast(String msg) {
         try {
             new Handler(Looper.getMainLooper()).post(() -> {
                 try { Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT).show(); } catch (Throwable t) {}
             });
         } catch (Throwable t) {}
+    }
+
+    private boolean matchWakeWord(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (String w : WAKE_WORDS) {
+            if (text.contains(w)) return true;
+        }
+        return false;
     }
 
     @Override
@@ -165,17 +173,18 @@ public class WakeWordService extends Service {
                     try {
                         JSONObject json = new JSONObject(result);
                         String text = json.optString("partial", json.optString("text", ""));
-                        if (!text.isEmpty() && DEBUG_SHOW_TEXT) {
-                            toast("听到: " + text);
-                        }
-                        if (!text.isEmpty() && matchWakeWord(text)) {
-                            Log.i(TAG, "唤醒词命中: " + text);
-                            pauseRequested.set(true);
-                            if (audioRecord != null) {
-                                try { audioRecord.stop(); audioRecord.release(); } catch (Throwable t) {}
-                                audioRecord = null;
+                        if (!text.isEmpty()) {
+                            Log.i(TAG, "识别到: " + text);
+                            if (DEBUG_SHOW_TEXT) toast("听到: " + text);
+                            if (matchWakeWord(text)) {
+                                Log.i(TAG, "唤醒词命中: " + text);
+                                pauseRequested.set(true);
+                                if (audioRecord != null) {
+                                    try { audioRecord.stop(); audioRecord.release(); } catch (Throwable t) {}
+                                    audioRecord = null;
+                                }
+                                if (onWakeCallback != null) onWakeCallback.run();
                             }
-                            if (onWakeCallback != null) onWakeCallback.run();
                         }
                     } catch (Throwable t) {
                         Log.e(TAG, "解析识别结果失败: " + t.getMessage());
