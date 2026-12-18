@@ -1,0 +1,109 @@
+package com.PLACEHOLDER;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.webkit.JavascriptInterface;
+import com.getcapacitor.BridgeActivity;
+import java.util.Locale;
+
+public class MainActivity extends BridgeActivity {
+    private TextToSpeech tts;
+    private static final int REQ_RECORD_AUDIO = 200;
+    private static final int REQ_NOTIFICATIONS = 100;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onDone(String id) {
+                        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.__onTtsDone && window.__onTtsDone()", null));
+                    }
+                    @Override public void onError(String id) {
+                        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript("window.__onTtsDone && window.__onTtsDone()", null));
+                    }
+                });
+            }
+        });
+        getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "AndroidTTS");
+        getBridge().getWebView().addJavascriptInterface(new WakeBridge(), "AndroidWake");
+
+        WakeWordService.onWakeCallback = () -> {
+            runOnUiThread(() -> {
+                getBridge().getWebView().evaluateJavascript("window.__onWake && window.__onWake()", null);
+            });
+        };
+    }
+
+    private void startWakeService() {
+        try {
+            Intent intent = new Intent(this, WakeWordService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+        } catch (Throwable t) {
+            android.util.Log.e("MainActivity", "启动唤醒服务失败: " + t.getMessage(), t);
+            runOnUiThread(() -> {
+                String msg = (t.getClass().getSimpleName() + " " + (t.getMessage() == null ? "" : t.getMessage())).replace("'", "");
+                getBridge().getWebView().evaluateJavascript("window.__onWakeStartError && window.__onWakeStartError('" + msg + "')", null);
+            });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startWakeService();
+        }
+    }
+
+    class TtsBridge {
+        @JavascriptInterface
+        public void speak(String text) {
+            if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.currentTimeMillis());
+        }
+        @JavascriptInterface
+        public void stop() {
+            if (tts != null) tts.stop();
+        }
+    }
+
+    class WakeBridge {
+        @JavascriptInterface
+        public void start() {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                }
+            }
+            startWakeService();
+        }
+        @JavascriptInterface
+        public void stop() {
+            stopService(new Intent(MainActivity.this, WakeWordService.class));
+        }
+        @JavascriptInterface
+        public void pause() {
+            WakeWordService.requestPause();
+        }
+        @JavascriptInterface
+        public void resume() {
+            WakeWordService.requestResume();
+        }
+    }
+}
