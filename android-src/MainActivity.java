@@ -82,7 +82,9 @@ public class MainActivity extends BridgeActivity {
     class TtsBridge {
         @JavascriptInterface
         public void speak(String text) {
-            if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.currentTimeMillis());
+            runOnUiThread(() -> {
+                if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.currentTimeMillis());
+            });
         }
         @JavascriptInterface
         public void stop() {
