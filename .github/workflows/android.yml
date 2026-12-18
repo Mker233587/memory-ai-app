@@ -95,6 +95,8 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               private TextToSpeech tts;
+              private static final int REQ_RECORD_AUDIO = 200;
+              private static final int REQ_NOTIFICATIONS = 100;
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -119,12 +121,37 @@ jobs:
                   });
                   getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "AndroidTTS");
                   getBridge().getWebView().addJavascriptInterface(new WakeBridge(), "AndroidWake");
-                  
+
                   WakeWordService.onWakeCallback = () -> {
                       runOnUiThread(() -> {
                           getBridge().getWebView().evaluateJavascript("window.__onWake && window.__onWake()", null);
                       });
                   };
+              }
+
+              private void startWakeService() {
+                  try {
+                      Intent intent = new Intent(this, WakeWordService.class);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          startForegroundService(intent);
+                      } else {
+                          startService(intent);
+                      }
+                  } catch (Exception e) {
+                      android.util.Log.e("MainActivity", "启动唤醒服务失败: " + e.getMessage(), e);
+                      runOnUiThread(() -> {
+                          String msg = e.getMessage() == null ? "unknown" : e.getMessage().replace("'", "");
+                          getBridge().getWebView().evaluateJavascript("window.__onWakeStartError && window.__onWakeStartError('" + msg + "')", null);
+                      });
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == REQ_RECORD_AUDIO && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                      startWakeService();
+                  }
               }
 
               class TtsBridge {
@@ -141,17 +168,16 @@ jobs:
               class WakeBridge {
                   @JavascriptInterface
                   public void start() {
+                      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                          requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                          return;
+                      }
                       if (Build.VERSION.SDK_INT >= 33) {
                           if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                              requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 100);
+                              requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
                           }
                       }
-                      Intent intent = new Intent(MainActivity.this, WakeWordService.class);
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                          startForegroundService(intent);
-                      } else {
-                          startService(intent);
-                      }
+                      startWakeService();
                   }
                   @JavascriptInterface
                   public void stop() {
