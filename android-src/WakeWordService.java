@@ -238,6 +238,9 @@ public class WakeWordService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (audioRecord != null) {
+            try { audioRecord.stop(); } catch (Throwable t) {}
+        }
         if (listenThread != null) {
             try { listenThread.interrupt(); } catch (Throwable t) {}
         }
