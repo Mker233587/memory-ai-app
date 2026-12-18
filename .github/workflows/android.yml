@@ -40,13 +40,16 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Patch RECORD_AUDIO permission
+      - name: Patch audio permissions
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           if ! grep -q 'RECORD_AUDIO' "$MANIFEST"; then
             sed -i '0,/<application/s|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application|' "$MANIFEST"
           fi
-          head -30 "$MANIFEST"
+          if ! grep -q 'MODIFY_AUDIO_SETTINGS' "$MANIFEST"; then
+            sed -i '0,/<application/s|<application|<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' "$MANIFEST"
+          fi
+          head -40 "$MANIFEST"
 
       - name: Ensure keystore exists
         run: |
