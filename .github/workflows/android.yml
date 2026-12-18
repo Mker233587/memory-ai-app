@@ -228,7 +228,8 @@ jobs:
               private static final String TAG = "WakeWordService";
               private static final String CHANNEL_ID = "wakeword";
               private static final int NOTIFICATION_ID = 1001;
-              private static final String WAKE_WORD = "小智";
+              private static final String[] WAKE_WORDS = {"小智", "你好小智", "小智小智", "小志", "小知", "小治", "小至", "小智啊", "你好小志", "你好小知", "小智你好"};
+              private static final boolean DEBUG_SHOW_TEXT = true;
               private static final int SAMPLE_RATE = 16000;
 
               public static Runnable onWakeCallback;
