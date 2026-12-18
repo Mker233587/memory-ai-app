@@ -76,7 +76,6 @@ public class WakeWordService extends Service {
                 startForeground(NOTIFICATION_ID, n);
             }
         } catch (Throwable t) {
-            Log.e(TAG, "startForeground 失败: " + t.getMessage(), t);
             toast("前台服务启动失败：" + t.getMessage());
             stopSelf();
         }
@@ -87,11 +86,11 @@ public class WakeWordService extends Service {
         try {
             if (running) return START_STICKY;
             running = true;
+            engineReady = false;
             pauseRequested.set(false);
             listenThread = new Thread(this::listenLoop, "WakeWordListener");
             listenThread.start();
         } catch (Throwable t) {
-            Log.e(TAG, "onStartCommand 失败: " + t.getMessage(), t);
             toast("启动监听线程失败：" + t.getMessage());
             stopSelf();
         }
@@ -304,6 +303,11 @@ public class WakeWordService extends Service {
                     if (onWakeCallback != null) {
                         new Handler(Looper.getMainLooper()).postDelayed(onWakeCallback, 300);
                     }
+                    // 1 秒后停止自身，避免二次 start 导致 native 崩溃
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        Log.i(TAG, "命中后停止 Service，等下次 resume 重新拉起");
+                        stopSelf();
+                    }, 1000);
                 }
             }
         }
@@ -337,7 +341,7 @@ public class WakeWordService extends Service {
         if (listenThread != null) {
             try { listenThread.interrupt(); } catch (Throwable t) {}
         }
-        try { AiHelper.getInst().unInit(); } catch (Throwable t) {}
+        // 不调 unInit，避免下次 init 冲突
         super.onDestroy();
     }
 
