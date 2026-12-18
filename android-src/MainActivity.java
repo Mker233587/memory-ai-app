@@ -1,6 +1,7 @@
 package dev.memoryai.app;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -38,7 +39,10 @@ public class MainActivity extends BridgeActivity {
 
         WakeWordService.onWakeCallback = () -> {
             runOnUiThread(() -> {
-                getBridge().getWebView().evaluateJavascript("window.__onWake && window.__onWake()", null);
+                try {
+                    if (getBridge() == null || getBridge().getWebView() == null) return;
+                    getBridge().getWebView().evaluateJavascript("window.__onWake && window.__onWake()", null);
+                } catch (Throwable t) {}
             });
         };
     }
@@ -58,6 +62,15 @@ public class MainActivity extends BridgeActivity {
                 getBridge().getWebView().evaluateJavascript("window.__onWakeStartError && window.__onWakeStartError('" + msg + "')", null);
             });
         }
+    }
+
+    private boolean isWakeServiceRunning() {
+        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        if (am == null) return false;
+        for (ActivityManager.RunningServiceInfo info : am.getRunningServices(Integer.MAX_VALUE)) {
+            if (WakeWordService.class.getName().equals(info.service.getClassName())) return true;
+        }
+        return false;
     }
 
     @Override
@@ -116,7 +129,15 @@ public class MainActivity extends BridgeActivity {
         }
         @JavascriptInterface
         public void resume() {
-            WakeWordService.requestResume();
+            try {
+                if (isWakeServiceRunning()) {
+                    WakeWordService.requestResume();
+                } else {
+                    startWakeService();
+                }
+            } catch (Throwable t) {
+                android.util.Log.e("MainActivity", "resume 失败: " + t.getMessage(), t);
+            }
         }
     }
 }
