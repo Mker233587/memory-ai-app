@@ -71,17 +71,17 @@ jobs:
           cp -r "$ROOT/resource/ivw/"* android/app/src/main/assets/aikit-res/ivw/
           ls -la android/app/src/main/assets/aikit-res/ivw/
 
-      - name: Patch permissions (audio + wake)
+      - name: Patch permissions (audio + wake + network)
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE POST_NOTIFICATIONS WAKE_LOCK; do
+          for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE POST_NOTIFICATIONS WAKE_LOCK ACCESS_NETWORK_STATE; do
             if ! grep -q "android.permission.$perm" "$MANIFEST"; then
               sed -i "0,/<application/s|<application|<uses-permission android:name=\"android.permission.$perm\" />\n    <application|" "$MANIFEST"
             fi
           done
           head -60 "$MANIFEST"
 
-      - name: Add AIKit dependency
+      - name: Add AIKit + Bugly dependency
         run: |
           cd android
           python3 - << 'EOF'
@@ -91,9 +91,14 @@ jobs:
               s = s.replace('dependencies {', """dependencies {
               implementation files('libs/AIKit.aar')
           """, 1)
+          if 'crashreport' not in s:
+              s = s.replace('dependencies {', """dependencies {
+              implementation 'com.tencent.bugly:crashreport:latest.release'
+              implementation 'com.tencent.bugly:nativecrashreport:latest.release'
+          """, 1)
           open(p, 'w').write(s)
           EOF
-          grep -A5 '^dependencies' app/build.gradle | head -20
+          grep -A6 '^dependencies' app/build.gradle | head -25
 
       - name: Patch Android Java files
         run: |
@@ -108,14 +113,15 @@ jobs:
           head -3 "$MAIN_DIR/MainActivity.java"
           head -3 "$MAIN_DIR/WakeWordService.java"
 
-      - name: Inject iFlytek secrets into AiKitConfig
+      - name: Inject secrets (iFlytek + Bugly)
         run: |
           MAIN_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java" | head -1))
           CFG="$MAIN_DIR/AiKitConfig.java"
           sed -i "s|__APPID__|${{ secrets.IFLYTEK_APPID }}|g" "$CFG"
           sed -i "s|__APIKEY__|${{ secrets.IFLYTEK_APIKEY }}|g" "$CFG"
           sed -i "s|__APISECRET__|${{ secrets.IFLYTEK_APISECRET }}|g" "$CFG"
-          grep -n 'APPID\|APIKEY\|APISECRET' "$CFG" | head -10
+          sed -i "s|__BUGLY_APPID__|${{ secrets.BUGLY_APPID }}|g" "$CFG"
+          grep -n 'APPID\|APIKEY\|APISECRET\|BUGLY' "$CFG" | head -15
 
       - name: Register WakeWordService in Manifest
         run: |
