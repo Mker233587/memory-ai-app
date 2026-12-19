@@ -53,6 +53,10 @@ public class WakeWordService extends Service {
     private String resDir;
     private long lastWakeTime = 0;
 
+    // 新增：保护 startSession / endSession 的互斥与幂等，避免 native aikitEnd 二次释放崩
+    private final Object sessionLock = new Object();
+    private volatile boolean sessionEnded = true;
+
     public static void requestPause() { pauseRequested.set(true); }
     public static void requestResume() { pauseRequested.set(false); }
 
@@ -84,7 +88,9 @@ public class WakeWordService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
-            if (running) return START_STICKY;
+            if (running && listenThread != null && listenThread.isAlive()) {
+                return START_STICKY;
+            }
             running = true;
             engineReady = false;
             pauseRequested.set(false);
@@ -221,35 +227,38 @@ public class WakeWordService extends Service {
     }
 
     private boolean startSession() {
-        try {
-            AiRequest.Builder custom = AiRequest.builder();
-            custom.customText("key_word", resDir + "keyword.txt", 0);
-            int ret = AiHelper.getInst().loadData(AiKitConfig.ABILITY_ID, custom.build());
-            if (ret != 0) {
-                toast("AIKit loadData 失败: " + ret);
+        synchronized (sessionLock) {
+            try {
+                AiRequest.Builder custom = AiRequest.builder();
+                custom.customText("key_word", resDir + "keyword.txt", 0);
+                int ret = AiHelper.getInst().loadData(AiKitConfig.ABILITY_ID, custom.build());
+                if (ret != 0) {
+                    toast("AIKit loadData 失败: " + ret);
+                    return false;
+                }
+                int[] idxs = {0};
+                ret = AiHelper.getInst().specifyDataSet(AiKitConfig.ABILITY_ID, "key_word", idxs);
+                if (ret != 0) {
+                    toast("AIKit specifyDataSet 失败: " + ret);
+                    return false;
+                }
+                AiRequest.Builder params = AiRequest.builder();
+                params.param("wdec_param_nCmThreshold", "0 0:800");
+                params.param("gramLoad", true);
+                aiHandle = AiHelper.getInst().start(AiKitConfig.ABILITY_ID, params.build(), null);
+                if (aiHandle == null || aiHandle.getCode() != 0) {
+                    int code = aiHandle == null ? -1 : aiHandle.getCode();
+                    toast("AIKit start 失败: " + code);
+                    aiHandle = null;
+                    return false;
+                }
+                sessionEnded = false;
+                return true;
+            } catch (Throwable t) {
+                Log.e(TAG, "startSession 异常: " + t.getMessage(), t);
+                toast("AIKit startSession 异常: " + t.getMessage());
                 return false;
             }
-            int[] idxs = {0};
-            ret = AiHelper.getInst().specifyDataSet(AiKitConfig.ABILITY_ID, "key_word", idxs);
-            if (ret != 0) {
-                toast("AIKit specifyDataSet 失败: " + ret);
-                return false;
-            }
-            AiRequest.Builder params = AiRequest.builder();
-            params.param("wdec_param_nCmThreshold", "0 0:800");
-            params.param("gramLoad", true);
-            aiHandle = AiHelper.getInst().start(AiKitConfig.ABILITY_ID, params.build(), null);
-            if (aiHandle == null || aiHandle.getCode() != 0) {
-                int code = aiHandle == null ? -1 : aiHandle.getCode();
-                toast("AIKit start 失败: " + code);
-                aiHandle = null;
-                return false;
-            }
-            return true;
-        } catch (Throwable t) {
-            Log.e(TAG, "startSession 异常: " + t.getMessage(), t);
-            toast("AIKit startSession 异常: " + t.getMessage());
-            return false;
         }
     }
 
@@ -266,9 +275,13 @@ public class WakeWordService extends Service {
     }
 
     private void endSession() {
-        if (aiHandle != null) {
-            try { AiHelper.getInst().end(aiHandle); } catch (Throwable t) {}
-            aiHandle = null;
+        synchronized (sessionLock) {
+            if (sessionEnded) return;
+            sessionEnded = true;
+            if (aiHandle != null) {
+                try { AiHelper.getInst().end(aiHandle); } catch (Throwable t) {}
+                aiHandle = null;
+            }
         }
     }
 
@@ -298,12 +311,10 @@ public class WakeWordService extends Service {
                     lastWakeTime = now;
                     Log.i(TAG, "唤醒命中: " + val);
                     pauseRequested.set(true);
-                    releaseAudio();
-                    endSession();
+                    // 不在 native 回调线程里直接 endSession，交给 listenLoop 的 finally 统一收尾
                     if (onWakeCallback != null) {
                         new Handler(Looper.getMainLooper()).postDelayed(onWakeCallback, 300);
                     }
-                    // 1 秒后停止自身，避免二次 start 导致 native 崩溃
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         Log.i(TAG, "命中后停止 Service，等下次 resume 重新拉起");
                         stopSelf();
