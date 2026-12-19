@@ -3,6 +3,7 @@ package dev.memoryai.app;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,6 +12,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
 import com.tencent.bugly.crashreport.CrashReport;
+import org.json.JSONObject;
 import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
@@ -50,6 +52,25 @@ public class MainActivity extends BridgeActivity {
         };
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        try {
+            SharedPreferences sp = getSharedPreferences(VoiceRecordService.PREFS, MODE_PRIVATE);
+            boolean hasNew = sp.getBoolean(VoiceRecordService.KEY_HAS_NEW, false);
+            if (hasNew) {
+                String asr = sp.getString(VoiceRecordService.KEY_PENDING_TEXT, "");
+                String reply = sp.getString(VoiceRecordService.KEY_PENDING_REPLY, "");
+                sp.edit().putBoolean(VoiceRecordService.KEY_HAS_NEW, false).apply();
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    String js = "window.__onNativeDialog && window.__onNativeDialog(" +
+                            JSONObject.quote(asr) + "," + JSONObject.quote(reply) + ")";
+                    getBridge().getWebView().evaluateJavascript(js, null);
+                }
+            }
+        } catch (Throwable t) {}
+    }
+    
     private void startWakeService() {
         try {
             Intent intent = new Intent(this, WakeWordService.class);
@@ -141,6 +162,12 @@ public class MainActivity extends BridgeActivity {
             } catch (Throwable t) {
                 android.util.Log.e("MainActivity", "resume 失败: " + t.getMessage(), t);
             }
+        }
+        @JavascriptInterface
+        public void setToken(String t) {
+            try {
+                getSharedPreferences("voice_rec", MODE_PRIVATE).edit().putString("web_token", t).apply();
+            } catch (Throwable ex) {}
         }
     }
 }
