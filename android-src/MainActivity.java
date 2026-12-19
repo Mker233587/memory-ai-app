@@ -10,6 +10,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
+import com.tencent.bugly.crashreport.CrashReport;
 import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
@@ -20,6 +21,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashReport.initCrashReport(getApplicationContext(), AiKitConfig.BUGLY_APPID, true);
+
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
