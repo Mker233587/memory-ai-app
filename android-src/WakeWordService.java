@@ -311,12 +311,20 @@ public class WakeWordService extends Service {
                     lastWakeTime = now;
                     Log.i(TAG, "唤醒命中: " + val);
                     pauseRequested.set(true);
-                    // 不在 native 回调线程里直接 endSession，交给 listenLoop 的 finally 统一收尾
-                    if (onWakeCallback != null) {
-                        new Handler(Looper.getMainLooper()).postDelayed(onWakeCallback, 300);
+                    releaseAudio();
+                    endSession();
+                    try {
+                        Intent i = new Intent(WakeWordService.this, VoiceRecordService.class);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(i);
+                        } else {
+                            startService(i);
+                        }
+                    } catch (Throwable t) {
+                        Log.e(TAG, "启动 VoiceRecordService 失败: " + t.getMessage(), t);
                     }
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        Log.i(TAG, "命中后停止 Service，等下次 resume 重新拉起");
+                        Log.i(TAG, "命中后停止 WakeWordService");
                         stopSelf();
                     }, 1000);
                 }
