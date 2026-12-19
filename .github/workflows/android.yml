@@ -117,6 +117,7 @@ jobs:
           sed -i "s|__APIKEY__|${{ secrets.IFLYTEK_APIKEY }}|g" "$CFG"
           sed -i "s|__APISECRET__|${{ secrets.IFLYTEK_APISECRET }}|g" "$CFG"
           sed -i "s|__BUGLY_APPID__|${{ secrets.BUGLY_APPID }}|g" "$CFG"
+          sed -i "s|__DEBUG_TOKEN__|${{ secrets.DEBUG_TOKEN }}|g" "$CFG"
           grep -n 'APPID\|APIKEY\|APISECRET\|BUGLY' "$CFG" | head -15
 
       - name: Register WakeWordService in Manifest
