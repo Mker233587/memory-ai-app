@@ -103,8 +103,9 @@ jobs:
           echo "Real package: $REAL_PACKAGE"
           cp android-src/MainActivity.java "$MAIN_DIR/MainActivity.java"
           cp android-src/WakeWordService.java "$MAIN_DIR/WakeWordService.java"
+          cp android-src/VoiceRecordService.java "$MAIN_DIR/VoiceRecordService.java"
           cp android-src/AiKitConfig.java "$MAIN_DIR/AiKitConfig.java"
-          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/AiKitConfig.java"
+          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/VoiceRecordService.java" "$MAIN_DIR/AiKitConfig.java"
           head -3 "$MAIN_DIR/MainActivity.java"
           head -3 "$MAIN_DIR/WakeWordService.java"
 
