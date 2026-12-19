@@ -125,7 +125,11 @@ jobs:
           if ! grep -q 'WakeWordService' "$MANIFEST"; then
             sed -i 's|</application>|<service android:name=".WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
           fi
+          if ! grep -q 'VoiceRecordService' "$MANIFEST"; then
+            sed -i 's|</application>|<service android:name=".VoiceRecordService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
+          fi
           grep -A2 'WakeWordService' "$MANIFEST"
+          grep -A2 'VoiceRecordService' "$MANIFEST"
 
       - name: Ensure keystore exists
         run: |
