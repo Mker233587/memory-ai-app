@@ -27,14 +27,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.UUID;
 
-/**
- * 锁屏语音对话主控：
- * 录音 -> /api/asr -> /chat -> 原生 TTS 播回复 -> 写 pending 供 WebView 刷新
- */
 public class VoiceRecordService extends Service {
     private static final String TAG = "VoiceRecordService";
     private static final String CHANNEL_ID = "voicerecord";
@@ -93,7 +91,6 @@ public class VoiceRecordService extends Service {
 
     private void fullFlow() {
         try {
-            // 先播“我在”，再录音
             speakNative("我在");
             Thread.sleep(800);
 
@@ -102,7 +99,9 @@ public class VoiceRecordService extends Service {
                 Log.w(TAG, "没录到音频");
                 return;
             }
-            String asrText = uploadAsr(pcm);
+
+            File wav = pcmToWav(pcm);
+            String asrText = uploadAsr(wav);
             Log.i(TAG, "ASR 结果: " + asrText);
             if (asrText == null || asrText.trim().isEmpty()) return;
 
@@ -164,6 +163,43 @@ public class VoiceRecordService extends Service {
         return totalBytes > 0 ? outFile : null;
     }
 
+    private File pcmToWav(File pcmFile) throws Exception {
+        long pcmLen = pcmFile.length();
+        File wavFile = new File(getFilesDir(), "voice_rec.wav");
+        FileInputStream fis = new FileInputStream(pcmFile);
+        FileOutputStream fos = new FileOutputStream(wavFile);
+        byte[] header = buildWavHeader((int) pcmLen, SAMPLE_RATE, 1, 16);
+        fos.write(header);
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
+        fis.close();
+        fos.flush();
+        fos.close();
+        return wavFile;
+    }
+
+    private byte[] buildWavHeader(int dataLen, int sampleRate, int channels, int bitsPerSample) {
+        int byteRate = sampleRate * channels * bitsPerSample / 8;
+        int blockAlign = channels * bitsPerSample / 8;
+        int chunkSize = 36 + dataLen;
+        ByteBuffer b = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes());
+        b.putInt(chunkSize);
+        b.put("WAVE".getBytes());
+        b.put("fmt ".getBytes());
+        b.putInt(16);
+        b.putShort((short) 1);
+        b.putShort((short) channels);
+        b.putInt(sampleRate);
+        b.putInt(byteRate);
+        b.putShort((short) blockAlign);
+        b.putShort((short) bitsPerSample);
+        b.put("data".getBytes());
+        b.putInt(dataLen);
+        return b.array();
+    }
+
     private boolean isVoice(byte[] buf, int len) {
         for (int i = 0; i + 1 < len; i += 2) {
             int sample = (short) ((buf[i] & 0xFF) | (buf[i + 1] << 8));
@@ -172,7 +208,7 @@ public class VoiceRecordService extends Service {
         return false;
     }
 
-    private String uploadAsr(File pcmFile) throws Exception {
+    private String uploadAsr(File wavFile) throws Exception {
         String boundary = "----VoiceRecBoundary" + UUID.randomUUID();
         URL url = new URL(AiKitConfig.API_BASE + "/api/asr");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -185,9 +221,9 @@ public class VoiceRecordService extends Service {
 
         DataOutputStream dos = new DataOutputStream(conn.getOutputStream());
         dos.writeBytes("--" + boundary + "\r\n");
-        dos.writeBytes("Content-Disposition: form-data; name=\"audio\"; filename=\"voice.pcm\"\r\n");
-        dos.writeBytes("Content-Type: audio/pcm\r\n\r\n");
-        FileInputStream fis = new FileInputStream(pcmFile);
+        dos.writeBytes("Content-Disposition: form-data; name=\"audio\"; filename=\"voice.wav\"\r\n");
+        dos.writeBytes("Content-Type: audio/wav\r\n\r\n");
+        FileInputStream fis = new FileInputStream(wavFile);
         byte[] buf = new byte[4096];
         int n;
         while ((n = fis.read(buf)) > 0) dos.write(buf, 0, n);
