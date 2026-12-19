@@ -22,10 +22,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         CrashReport.initCrashReport(getApplicationContext(), AiKitConfig.BUGLY_APPID, false);
-        // 临时测试：打开 App 5 秒后主动触发一个 Java 崩溃
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            throw new RuntimeException("BuglyTestJavaCrash");
-        }, 1000);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
