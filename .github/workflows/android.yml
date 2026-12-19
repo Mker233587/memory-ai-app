@@ -94,8 +94,6 @@ jobs:
           if 'crashreport' not in s:
               s = s.replace('dependencies {', """dependencies {
               implementation 'com.tencent.bugly:crashreport:latest.release'
-              implementation 'com.tencent.bugly:nativecrashreport:latest.release'
-          """, 1)
           open(p, 'w').write(s)
           EOF
           grep -A6 '^dependencies' app/build.gradle | head -25
