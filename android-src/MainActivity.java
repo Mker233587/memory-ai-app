@@ -21,7 +21,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        CrashReport.initCrashReport(getApplicationContext(), AiKitConfig.BUGLY_APPID, true);
+        CrashReport.initCrashReport(getApplicationContext(), AiKitConfig.BUGLY_APPID, false);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
