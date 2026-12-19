@@ -88,12 +88,9 @@ jobs:
           p = 'app/build.gradle'
           s = open(p).read()
           if 'AIKit.aar' not in s:
-              s = s.replace('dependencies {', """dependencies {
-              implementation files('libs/AIKit.aar')
-          """, 1)
+              s = s.replace('dependencies {', "dependencies {\n    implementation files('libs/AIKit.aar')\n", 1)
           if 'crashreport' not in s:
-              s = s.replace('dependencies {', """dependencies {
-              implementation 'com.tencent.bugly:crashreport:latest.release'
+              s = s.replace('dependencies {', "dependencies {\n    implementation 'com.tencent.bugly:crashreport:latest.release'\n    implementation 'com.tencent.bugly:nativecrashreport:latest.release'\n", 1)
           open(p, 'w').write(s)
           EOF
           grep -A6 '^dependencies' app/build.gradle | head -25
