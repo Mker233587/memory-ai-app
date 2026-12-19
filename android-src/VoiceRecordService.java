@@ -13,14 +13,27 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.IBinder;
+import android.speech.tts.TextToSpeech;
 import android.util.Log;
 
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
- * 第 1 步：只负责录音 → 存临时文件 → 写 SharedPreferences。
- * 不上传、不回调 WebView、不入库。
+ * 锁屏语音对话主控：
+ * 录音 -> /api/asr -> /chat -> 原生 TTS 播回复 -> 写 pending 供 WebView 刷新
  */
 public class VoiceRecordService extends Service {
     private static final String TAG = "VoiceRecordService";
@@ -29,19 +42,23 @@ public class VoiceRecordService extends Service {
 
     private static final int SAMPLE_RATE = 16000;
     private static final int BUFFER_SIZE = 1280;
-    private static final int MAX_RECORD_MS = 20000;   // 硬上限 20 秒
-    private static final int SILENCE_MS = 1200;       // 连续静音 1.2 秒自动停
-    private static final int SILENCE_THRESHOLD = 500; // 16bit PCM 振幅阈值（约 -36dBFS）
+    private static final int MAX_RECORD_MS = 20000;
+    private static final int SILENCE_MS = 1200;
+    private static final int SILENCE_THRESHOLD = 500;
 
     public static final String PREFS = "voice_rec";
     public static final String KEY_PATH = "last_path";
     public static final String KEY_LEN = "last_len";
     public static final String KEY_TIME = "last_time";
-    public static final String KEY_ERR = "last_err";
+    public static final String KEY_PENDING_TEXT = "pending_asr_text";
+    public static final String KEY_PENDING_REPLY = "pending_ai_reply";
+    public static final String KEY_HAS_NEW = "has_new_message";
 
     private volatile boolean running = false;
     private Thread recordThread;
     private AudioRecord audioRecord;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
 
     @Override
     public void onCreate() {
@@ -57,81 +74,94 @@ public class VoiceRecordService extends Service {
             Log.e(TAG, "前台服务启动失败: " + t.getMessage(), t);
             stopSelf();
         }
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                ttsReady = true;
+            }
+        });
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (running) return START_NOT_STICKY;
         running = true;
-        recordThread = new Thread(this::recordLoop, "VoiceRecorder");
+        recordThread = new Thread(this::fullFlow, "VoiceRecorderFlow");
         recordThread.start();
         return START_NOT_STICKY;
     }
 
-    private void recordLoop() {
+    private void fullFlow() {
+        try {
+            // 先播“我在”，再录音
+            speakNative("我在");
+            Thread.sleep(800);
+
+            File pcm = recordToPcm();
+            if (pcm == null || pcm.length() == 0) {
+                Log.w(TAG, "没录到音频");
+                return;
+            }
+            String asrText = uploadAsr(pcm);
+            Log.i(TAG, "ASR 结果: " + asrText);
+            if (asrText == null || asrText.trim().isEmpty()) return;
+
+            String reply = callChat(asrText);
+            Log.i(TAG, "AI 回复: " + reply);
+            if (reply == null) return;
+
+            savePending(asrText, reply);
+            speakNative(reply);
+        } catch (Throwable t) {
+            Log.e(TAG, "全流程异常: " + t.getMessage(), t);
+        } finally {
+            running = false;
+            stopSelf();
+        }
+    }
+
+    private File recordToPcm() {
         File outFile = new File(getFilesDir(), "voice_rec.pcm");
         FileOutputStream fos = null;
         int totalBytes = 0;
-        String err = null;
         try {
             if (outFile.exists()) outFile.delete();
-
             int minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (minBuf <= 0) minBuf = BUFFER_SIZE * 2;
-
             audioRecord = new AudioRecord(MediaRecorder.AudioSource.MIC,
                     SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, minBuf * 2);
             if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) {
-                err = "AudioRecord 初始化失败";
-                Log.e(TAG, err);
-                return;
+                Log.e(TAG, "AudioRecord 初始化失败");
+                return null;
             }
-
             fos = new FileOutputStream(outFile);
             audioRecord.startRecording();
-            Log.i(TAG, "开始录音");
-
             byte[] buffer = new byte[BUFFER_SIZE];
             long startTime = System.currentTimeMillis();
             long lastVoiceTime = startTime;
             boolean hasVoice = false;
-
             while (running) {
                 int n = audioRecord.read(buffer, 0, BUFFER_SIZE);
                 if (n <= 0) continue;
-
                 long now = System.currentTimeMillis();
-                if (isVoice(buffer, n)) {
-                    hasVoice = true;
-                    lastVoiceTime = now;
-                }
+                if (isVoice(buffer, n)) { hasVoice = true; lastVoiceTime = now; }
                 fos.write(buffer, 0, n);
                 totalBytes += n;
-
-                if (now - startTime >= MAX_RECORD_MS) {
-                    Log.i(TAG, "达到硬上限 " + MAX_RECORD_MS + "ms，停止");
-                    break;
-                }
-                if (hasVoice && now - lastVoiceTime >= SILENCE_MS) {
-                    Log.i(TAG, "静音 " + SILENCE_MS + "ms，自动停止");
-                    break;
-                }
+                if (now - startTime >= MAX_RECORD_MS) break;
+                if (hasVoice && now - lastVoiceTime >= SILENCE_MS) break;
             }
         } catch (Throwable t) {
-            err = t.getClass().getSimpleName() + " " + t.getMessage();
-            Log.e(TAG, "录音异常: " + err, t);
+            Log.e(TAG, "录音异常: " + t.getMessage(), t);
         } finally {
             releaseAudio();
-            if (fos != null) {
-                try { fos.flush(); fos.close(); } catch (Throwable t) {}
-            }
-            if (err == null && totalBytes == 0) err = "未录到音频";
-            saveResult(outFile, totalBytes, err);
-            running = false;
-            stopSelf();
+            if (fos != null) { try { fos.flush(); fos.close(); } catch (Throwable t) {} }
+            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            sp.edit().putString(KEY_PATH, outFile.getAbsolutePath()).putInt(KEY_LEN, totalBytes)
+                    .putLong(KEY_TIME, System.currentTimeMillis()).apply();
         }
+        return totalBytes > 0 ? outFile : null;
     }
 
     private boolean isVoice(byte[] buf, int len) {
@@ -142,19 +172,89 @@ public class VoiceRecordService extends Service {
         return false;
     }
 
-    private void saveResult(File file, int len, String err) {
-        try {
-            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            SharedPreferences.Editor e = sp.edit();
-            e.putString(KEY_PATH, len > 0 ? file.getAbsolutePath() : "");
-            e.putInt(KEY_LEN, len);
-            e.putLong(KEY_TIME, System.currentTimeMillis());
-            e.putString(KEY_ERR, err == null ? "" : err);
-            e.apply();
-            Log.i(TAG, "录音结束 bytes=" + len + " err=" + err);
-        } catch (Throwable t) {
-            Log.e(TAG, "saveResult 失败: " + t.getMessage());
+    private String uploadAsr(File pcmFile) throws Exception {
+        String boundary = "----VoiceRecBoundary" + UUID.randomUUID();
+        URL url = new URL(AiKitConfig.API_BASE + "/api/asr");
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setDoOutput(true);
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Authorization", "Bearer " + AiKitConfig.DEBUG_TOKEN);
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(30000);
+
+        DataOutputStream dos = new DataOutputStream(conn.getOutputStream());
+        dos.writeBytes("--" + boundary + "\r\n");
+        dos.writeBytes("Content-Disposition: form-data; name=\"audio\"; filename=\"voice.pcm\"\r\n");
+        dos.writeBytes("Content-Type: audio/pcm\r\n\r\n");
+        FileInputStream fis = new FileInputStream(pcmFile);
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = fis.read(buf)) > 0) dos.write(buf, 0, n);
+        fis.close();
+        dos.writeBytes("\r\n--" + boundary + "--\r\n");
+        dos.flush(); dos.close();
+
+        int code = conn.getResponseCode();
+        InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        String resp = new String(readAll(is), StandardCharsets.UTF_8);
+        Log.i(TAG, "ASR HTTP " + code + " resp=" + resp);
+        if (code != 200) return null;
+        JSONObject j = new JSONObject(resp);
+        return j.optString("text", "").trim();
+    }
+
+    private String callChat(String message) throws Exception {
+        URL url = new URL(AiKitConfig.API_BASE + "/chat");
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setDoOutput(true);
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Authorization", "Bearer " + AiKitConfig.DEBUG_TOKEN);
+        conn.setRequestProperty("Content-Type", "application/json");
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(60000);
+
+        JSONObject body = new JSONObject();
+        body.put("message", message);
+        body.put("sessionId", "native_" + System.currentTimeMillis());
+        OutputStream os = conn.getOutputStream();
+        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        os.flush(); os.close();
+
+        int code = conn.getResponseCode();
+        InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        String resp = new String(readAll(is), StandardCharsets.UTF_8);
+        Log.i(TAG, "CHAT HTTP " + code + " resp=" + resp);
+        if (code != 200) return null;
+        JSONObject j = new JSONObject(resp);
+        return j.optString("reply", "").trim();
+    }
+
+    private byte[] readAll(InputStream is) throws Exception {
+        if (is == null) return new byte[0];
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] b = new byte[4096];
+        int n;
+        while ((n = is.read(b)) > 0) bos.write(b, 0, n);
+        return bos.toByteArray();
+    }
+
+    private void speakNative(String text) {
+        for (int i = 0; i < 50 && !ttsReady; i++) {
+            try { Thread.sleep(100); } catch (InterruptedException e) { break; }
         }
+        if (tts != null && ttsReady) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "native_" + System.currentTimeMillis());
+        }
+    }
+
+    private void savePending(String asrText, String reply) {
+        SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        sp.edit()
+                .putString(KEY_PENDING_TEXT, asrText)
+                .putString(KEY_PENDING_REPLY, reply)
+                .putBoolean(KEY_HAS_NEW, true)
+                .apply();
     }
 
     private void releaseAudio() {
@@ -173,7 +273,7 @@ public class VoiceRecordService extends Service {
         }
         return new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("记忆助理")
-                .setContentText("正在录音...")
+                .setContentText("正在处理语音...")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .build();
     }
@@ -182,9 +282,8 @@ public class VoiceRecordService extends Service {
     public void onDestroy() {
         running = false;
         releaseAudio();
-        if (recordThread != null) {
-            try { recordThread.interrupt(); } catch (Throwable t) {}
-        }
+        if (tts != null) { try { tts.stop(); tts.shutdown(); } catch (Throwable t) {} tts = null; }
+        if (recordThread != null) { try { recordThread.interrupt(); } catch (Throwable t) {} }
         super.onDestroy();
     }
 
