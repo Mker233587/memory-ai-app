@@ -120,7 +120,6 @@ public class VoiceRecordService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void fullFlow() {
     private void speakNativeAndWait(String text, long timeoutMs) {
         for (int i = 0; i < 50 && !ttsReady; i++) {
             try { Thread.sleep(100); } catch (InterruptedException e) { break; }
@@ -147,7 +146,8 @@ public class VoiceRecordService extends Service {
             }
         }
     }
-        
+
+    private void fullFlow() {
         try {
             speakNativeAndWait("我在", 10000);
 
