@@ -73,7 +73,7 @@ public class MainActivity extends BridgeActivity {
     
     private void startWakeService() {
         try {
-            Intent intent = new Intent(this, WakeWordService.class);
+            Intent intent = new Intent(this, VoiceAssistantService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent);
             } else {
@@ -92,7 +92,7 @@ public class MainActivity extends BridgeActivity {
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (am == null) return false;
         for (ActivityManager.RunningServiceInfo info : am.getRunningServices(Integer.MAX_VALUE)) {
-            if (WakeWordService.class.getName().equals(info.service.getClassName())) return true;
+            if (VoiceAssistantService.class.getName().equals(info.service.getClassName())) return true;
         }
         return false;
     }
@@ -145,7 +145,7 @@ public class MainActivity extends BridgeActivity {
         }
         @JavascriptInterface
         public void stop() {
-            stopService(new Intent(MainActivity.this, WakeWordService.class));
+            stopService(new Intent(MainActivity.this, VoiceAssistantService.class));
         }
         @JavascriptInterface
         public void pause() {
