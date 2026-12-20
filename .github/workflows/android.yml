@@ -104,9 +104,9 @@ jobs:
           cp android-src/MainActivity.java "$MAIN_DIR/MainActivity.java"
           cp android-src/WakeWordService.java "$MAIN_DIR/WakeWordService.java"
           cp android-src/VoiceRecordService.java "$MAIN_DIR/VoiceRecordService.java"
+          cp android-src/VoiceAssistantService.java "$MAIN_DIR/VoiceAssistantService.java"
           cp android-src/AiKitConfig.java "$MAIN_DIR/AiKitConfig.java"
-          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/VoiceRecordService.java" "$MAIN_DIR/AiKitConfig.java"
-          head -3 "$MAIN_DIR/MainActivity.java"
+          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/VoiceRecordService.java" "$MAIN_DIR/VoiceAssistantService.java" "$MAIN_DIR/AiKitConfig.java"          head -3 "$MAIN_DIR/MainActivity.java"
           head -3 "$MAIN_DIR/WakeWordService.java"
 
       - name: Inject secrets (iFlytek + Bugly)
@@ -128,6 +128,9 @@ jobs:
           fi
           if ! grep -q 'VoiceRecordService' "$MANIFEST"; then
             sed -i 's|</application>|<service android:name=".VoiceRecordService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
+          fi
+          if ! grep -q 'VoiceAssistantService' "$MANIFEST"; then
+            sed -i 's|</application>|<service android:name=".VoiceAssistantService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
           fi
           grep -A2 'WakeWordService' "$MANIFEST"
           grep -A2 'VoiceRecordService' "$MANIFEST"
