@@ -122,19 +122,23 @@ jobs:
 
       - name: Register WakeWordService in Manifest
         run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          if ! grep -q 'WakeWordService' "$MANIFEST"; then
-            sed -i 's|</application>|<service android:name=".WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
-          fi
-          if ! grep -q 'VoiceRecordService' "$MANIFEST"; then
-            sed -i 's|</application>|<service android:name=".VoiceRecordService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
-          fi
-          if ! grep -q 'VoiceAssistantService' "$MANIFEST"; then
-            sed -i 's|</application>|<service android:name=".VoiceAssistantService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' "$MANIFEST"
-          fi
-          grep -A2 'WakeWordService' "$MANIFEST"
-          grep -A2 'VoiceRecordService' "$MANIFEST"
-          grep -A2 'VoiceAssistantService' "$MANIFEST"
+          python3 - << 'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          services = [
+              ('WakeWordService', '.WakeWordService'),
+              ('VoiceRecordService', '.VoiceRecordService'),
+              ('VoiceAssistantService', '.VoiceAssistantService'),
+          ]
+          for name, cls in services:
+              if name not in s:
+                  tag = f'        <service\n            android:name="{cls}"\n            android:exported="false"\n            android:foregroundServiceType="microphone" />\n'
+                  s = s.replace('</application>', tag + '    </application>', 1)
+          open(p, 'w').write(s)
+          EOF
+          grep -A3 'WakeWordService' android/app/src/main/AndroidManifest.xml || true
+          grep -A3 'VoiceRecordService' android/app/src/main/AndroidManifest.xml || true
+          grep -A3 'VoiceAssistantService' android/app/src/main/AndroidManifest.xml || true
 
       - name: Ensure keystore exists
         run: |
