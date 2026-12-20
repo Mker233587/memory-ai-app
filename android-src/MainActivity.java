@@ -16,6 +16,21 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
+    private static MainActivity instance;
+
+    public static void notifyNativeDialog(String asr, String reply) {
+        MainActivity a = instance;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            try {
+                if (a.getBridge() == null || a.getBridge().getWebView() == null) return;
+                String js = "window.__onNativeDialog && window.__onNativeDialog(" +
+                        JSONObject.quote(asr) + "," + JSONObject.quote(reply) + ")";
+                a.getBridge().getWebView().evaluateJavascript(js, null);
+            } catch (Throwable t) {}
+        });
+    }
+    
     private TextToSpeech tts;
     private static final int REQ_RECORD_AUDIO = 200;
     private static final int REQ_NOTIFICATIONS = 100;
@@ -23,6 +38,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = this;
         CrashReport.initCrashReport(getApplicationContext(), AiKitConfig.BUGLY_APPID, false);
 
         tts = new TextToSpeech(this, status -> {
@@ -99,6 +115,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (instance == this) instance = null;
         WakeWordService.onWakeCallback = null;
         if (tts != null) {
             tts.stop();
