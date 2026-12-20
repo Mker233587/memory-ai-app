@@ -66,7 +66,9 @@ jobs:
           echo "ROOT=$ROOT"
           mkdir -p android/app/libs
           cp "$ROOT/SDK/AIKit.aar" android/app/libs/AIKit.aar
+          cp "$ROOT/SDK/android-vad-webrtc-v2.0.10-release.aar" android/app/libs/android-vad-webrtc.aar
           ls -lh android/app/libs/AIKit.aar
+          ls -lh android/app/libs/android-vad-webrtc.aar
           mkdir -p android/app/src/main/assets/aikit-res/ivw
           cp -r "$ROOT/resource/ivw/"* android/app/src/main/assets/aikit-res/ivw/
           ls -la android/app/src/main/assets/aikit-res/ivw/
@@ -88,13 +90,6 @@ jobs:
         run: |
           cd android
           python3 - << 'EOF'
-          p = 'build.gradle'
-          s = open(p).read()
-          if 'jitpack.io' not in s:
-              s = s.replace('allprojects {', "allprojects {\n    repositories {\n        maven { url 'https://jitpack.io' }\n    }\n", 1)
-          open(p, 'w').write(s)
-          EOF
-          python3 - << 'EOF'
           p = 'app/build.gradle'
           s = open(p).read()
           if 'AIKit.aar' not in s:
@@ -102,7 +97,7 @@ jobs:
           if 'crashreport' not in s:
               s = s.replace('dependencies {', "dependencies {\n    implementation 'com.tencent.bugly:crashreport:latest.release'\n", 1)
           if 'android-vad' not in s:
-              s = s.replace('dependencies {', "dependencies {\n    implementation 'com.github.gkonovalov.android-vad:webrtc:2.0.10'\n", 1)
+              s = s.replace('dependencies {', "dependencies {\n    implementation files('libs/android-vad-webrtc.aar')\n", 1)
           open(p, 'w').write(s)
           EOF
           grep -A6 '^dependencies' app/build.gradle | head -25
