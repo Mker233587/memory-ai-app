@@ -737,8 +737,16 @@ public class VoiceAssistantService extends Service {
                         if (n <= 0) continue;
                         long now = System.currentTimeMillis();
                         if (now - speakStart < BARGE_IN_COOLDOWN_MS) continue;
-                        if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {
-                            if (sustainStart == 0) sustainStart = now;
+                        if (now - speakStart < 1000) {
+                            // 播报开头 1 秒内，每 100ms 打一次采样峰值，看有没有录到人声
+                            int peak = 0;
+                            for (int i = 0; i + 1 < n; i += 2) {
+                                int sample = (short) ((buf[i] & 0xFF) | (buf[i + 1] << 8));
+                                if (Math.abs(sample) > peak) peak = Math.abs(sample);
+                            }
+                            Log.i(TAG, "barge 采样 peak=" + peak);
+                        }
+                        if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {                            if (sustainStart == 0) sustainStart = now;
                             if (now - sustainStart >= BARGE_IN_SUSTAIN_MS) {
                                 Log.i(TAG, "打断触发，停止 TTS");
                                 bargeInTriggered = true;
