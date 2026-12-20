@@ -62,7 +62,7 @@ public class VoiceAssistantService extends Service {
     private static final int MAX_RECORD_MS = 20000;
     private static final int SILENCE_MS = 1200;
     private static final int SILENCE_THRESHOLD = 500;
-    private static final int BARGE_IN_THRESHOLD = 1500;
+    private static final int BARGE_IN_THRESHOLD = 600;
     private static final int BARGE_IN_SUSTAIN_MS = 300;
     private static final int BARGE_IN_COOLDOWN_MS = 500;
 
