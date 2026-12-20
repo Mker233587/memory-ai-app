@@ -111,6 +111,7 @@ public class VoiceRecordService extends Service {
 
             savePending(asrText, reply);
             speakNative(reply);
+            Thread.sleep(4000);
         } catch (Throwable t) {
             Log.e(TAG, "全流程异常: " + t.getMessage(), t);
         } finally {
