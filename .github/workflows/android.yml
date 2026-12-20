@@ -79,22 +79,9 @@ jobs:
               sed -i "0,/<application/s|<application|<uses-permission android:name=\"android.permission.$perm\" />\n    <application|" "$MANIFEST"
             fi
           done
-          python3 - << 'PYEOF'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p).read()
-          if 'android.intent.action.TTS_SERVICE' not in s:
-              queries = '''    <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
-'''
-              s = s.replace('<application', queries + '    <application', 1)
-              open(p, 'w').write(s)
-              print('inserted <queries> for TTS_SERVICE')
-          else:
-              print('<queries> TTS_SERVICE already present')
-          PYEOF
+          if ! grep -q "android.intent.action.TTS_SERVICE" "$MANIFEST"; then
+            sed -i '0,/<application/s|<application|    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n    <application|' "$MANIFEST"
+          fi
           head -60 "$MANIFEST"
               
       - name: Add AIKit + Bugly dependency
