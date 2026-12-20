@@ -40,6 +40,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -128,6 +129,7 @@ public class VoiceAssistantService extends Service {
             return;
         }
         tts = new TextToSpeech(this, status -> {
+            Log.i(TAG, "TTS init status=" + status);
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -138,6 +140,8 @@ public class VoiceAssistantService extends Service {
                     @Override public void onError(String utteranceId, int errorCode) { markTtsDone(utteranceId); }
                 });
                 ttsReady = true;
+            } else {
+                Log.e(TAG, "TTS init failed status=" + status);
             }
         });
     }
@@ -153,7 +157,9 @@ public class VoiceAssistantService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (running) return START_STICKY;
+        boolean oldAlive = mainThread != null && mainThread.isAlive();
+        Log.i(TAG, "onStartCommand running=" + running + " oldThreadAlive=" + oldAlive);
+        if (running || oldAlive) return START_STICKY;
         running = true;
         wakeHit.set(false);
         turnCount = 0;
@@ -173,7 +179,7 @@ public class VoiceAssistantService extends Service {
                 Log.e(TAG, "AIKit 未就绪，退出");
                 return;
             }
-            while (running) {
+            while (running && !Thread.currentThread().isInterrupted()) {
                 switch (state) {
                     case IDLE_WAKE:
                         doIdleWake();
@@ -627,7 +633,13 @@ public class VoiceAssistantService extends Service {
 
         int code = conn.getResponseCode();
         InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String resp = new String(readAll(is), StandardCharsets.UTF_8);
+        String resp;
+        try {
+            resp = new String(readAll(is), StandardCharsets.UTF_8);
+        } catch (InterruptedIOException ie) {
+            Log.e(TAG, "callChat 被 interrupt，当前线程=" + Thread.currentThread().getName());
+            throw ie;
+        }
         Log.i(TAG, "ASR HTTP " + code + " resp=" + resp);
         if (code != 200) return null;
         JSONObject j = new JSONObject(resp);
@@ -653,7 +665,13 @@ public class VoiceAssistantService extends Service {
 
         int code = conn.getResponseCode();
         InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String resp = new String(readAll(is), StandardCharsets.UTF_8);
+        String resp;
+        try {
+            resp = new String(readAll(is), StandardCharsets.UTF_8);
+        } catch (InterruptedIOException ie) {
+            Log.e(TAG, "callChat 被 interrupt，当前线程=" + Thread.currentThread().getName());
+            throw ie;
+        }
         Log.i(TAG, "CHAT HTTP " + code + " resp=" + resp);
         if (code != 200) return null;
         JSONObject j = new JSONObject(resp);
@@ -797,6 +815,7 @@ public class VoiceAssistantService extends Service {
 
     @Override
     public void onDestroy() {
+        Log.i(TAG, "onDestroy 被调用");
         running = false;
         releaseAudio();
         endSession();
