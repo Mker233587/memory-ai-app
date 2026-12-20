@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.speech.tts.TextToSpeech;
 import android.util.Log;
+import android.speech.tts.UtteranceProgressListener;
 
 import org.json.JSONObject;
 
@@ -57,6 +58,9 @@ public class VoiceRecordService extends Service {
     private AudioRecord audioRecord;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    private final Object ttsDoneLock = new Object();
+    private volatile boolean ttsDone = false;
+    private volatile String ttsLastUtteranceId = null;
 
     @Override
     public void onCreate() {
@@ -75,6 +79,33 @@ public class VoiceRecordService extends Service {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) {}
+                    @Override public void onDone(String utteranceId) {
+                        if (utteranceId != null && utteranceId.equals(ttsLastUtteranceId)) {
+                            synchronized (ttsDoneLock) {
+                                ttsDone = true;
+                                ttsDoneLock.notifyAll();
+                            }
+                        }
+                    }
+                    @Override public void onError(String utteranceId) {
+                        if (utteranceId != null && utteranceId.equals(ttsLastUtteranceId)) {
+                            synchronized (ttsDoneLock) {
+                                ttsDone = true;
+                                ttsDoneLock.notifyAll();
+                            }
+                        }
+                    }
+                    @Override public void onError(String utteranceId, int errorCode) {
+                        if (utteranceId != null && utteranceId.equals(ttsLastUtteranceId)) {
+                            synchronized (ttsDoneLock) {
+                                ttsDone = true;
+                                ttsDoneLock.notifyAll();
+                            }
+                        }
+                    }
+                });
                 ttsReady = true;
             }
         });
@@ -90,9 +121,35 @@ public class VoiceRecordService extends Service {
     }
 
     private void fullFlow() {
+    private void speakNativeAndWait(String text, long timeoutMs) {
+        for (int i = 0; i < 50 && !ttsReady; i++) {
+            try { Thread.sleep(100); } catch (InterruptedException e) { break; }
+        }
+        if (tts == null || !ttsReady) {
+            Log.w(TAG, "TTS 未就绪，跳过播报: " + text);
+            return;
+        }
+        String utteranceId = "native_" + System.currentTimeMillis();
+        ttsLastUtteranceId = utteranceId;
+        synchronized (ttsDoneLock) {
+            ttsDone = false;
+        }
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        synchronized (ttsDoneLock) {
+            while (!ttsDone) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    Log.w(TAG, "TTS 等待超时: " + text);
+                    break;
+                }
+                try { ttsDoneLock.wait(left); } catch (InterruptedException e) { break; }
+            }
+        }
+    }
+        
         try {
-            speakNative("我在");
-            Thread.sleep(800);
+            speakNativeAndWait("我在", 10000);
 
             File pcm = recordToPcm();
             if (pcm == null || pcm.length() == 0) {
@@ -110,12 +167,22 @@ public class VoiceRecordService extends Service {
             if (reply == null) return;
 
             savePending(asrText, reply);
-            speakNative(reply);
-            Thread.sleep(4000);
+            speakNativeAndWait(reply, 60000);
         } catch (Throwable t) {
             Log.e(TAG, "全流程异常: " + t.getMessage(), t);
         } finally {
             running = false;
+            try {
+                Intent wake = new Intent(this, WakeWordService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(wake);
+                } else {
+                    startService(wake);
+                }
+                Log.i(TAG, "已重新启动 WakeWordService");
+            } catch (Throwable t) {
+                Log.e(TAG, "重启 WakeWordService 失败: " + t.getMessage(), t);
+            }
             stopSelf();
         }
     }
