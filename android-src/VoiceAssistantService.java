@@ -133,7 +133,7 @@ public class VoiceAssistantService extends Service {
             if (status == TextToSpeech.SUCCESS) {
                 setupTts();
             } else {
-                Log.w(TAG, "默认 TTS 失败，尝试讯飞引擎 status=" + status);
+                Log.w(TAG, "默认 TTS 失败 status=" + status + "，尝试讯飞引擎");
                 tts = new TextToSpeech(this, status2 -> {
                     Log.i(TAG, "TTS(iflytek) init status=" + status2);
                     if (status2 == TextToSpeech.SUCCESS) {
@@ -144,7 +144,8 @@ public class VoiceAssistantService extends Service {
                 }, "com.iflytek.speechsuite");
             }
         });
-
+    }
+        
     private void markTtsDone(String utteranceId) {
         if (utteranceId != null && utteranceId.equals(ttsLastUtteranceId)) {
             synchronized (ttsDoneLock) {
@@ -152,6 +153,19 @@ public class VoiceAssistantService extends Service {
                 ttsDoneLock.notifyAll();
             }
         }
+    }
+
+    private void setupTts() {
+        tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String utteranceId) {}
+            @Override public void onDone(String utteranceId) { markTtsDone(utteranceId); }
+            @Override public void onStop(String utteranceId, boolean interrupted) { markTtsDone(utteranceId); }
+            @Override public void onError(String utteranceId) { markTtsDone(utteranceId); }
+            @Override public void onError(String utteranceId, int errorCode) { markTtsDone(utteranceId); }
+        });
+        ttsReady = true;
+        Log.i(TAG, "TTS 就绪");
     }
 
     @Override
@@ -636,7 +650,7 @@ public class VoiceAssistantService extends Service {
         try {
             resp = new String(readAll(is), StandardCharsets.UTF_8);
         } catch (InterruptedIOException ie) {
-            Log.e(TAG, "callChat 被 interrupt，当前线程=" + Thread.currentThread().getName());
+            Log.e(TAG, "uploadAsr 被 interrupt，当前线程=" + Thread.currentThread().getName());
             throw ie;
         }
         Log.i(TAG, "ASR HTTP " + code + " resp=" + resp);
@@ -690,11 +704,11 @@ public class VoiceAssistantService extends Service {
 
     private void speakNativeAndWait(String text, long timeoutMs) {
         bargeInTriggered = false;
-        for (int i = 0; i < 50 && !ttsReady; i++) {
+        for (int i = 0; i < 100 && !ttsReady; i++) {
             sleepQuiet(100);
         }
         if (tts == null || !ttsReady) {
-            Log.w(TAG, "TTS 未就绪，跳过播报: " + text);
+            Log.w(TAG, "TTS 未就绪（等满10s），跳过播报: " + text);
             return;
         }
         String utteranceId = "native_" + System.currentTimeMillis();
