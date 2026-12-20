@@ -134,6 +134,7 @@ jobs:
           fi
           grep -A2 'WakeWordService' "$MANIFEST"
           grep -A2 'VoiceRecordService' "$MANIFEST"
+          grep -A2 'VoiceAssistantService' "$MANIFEST"
 
       - name: Ensure keystore exists
         run: |
