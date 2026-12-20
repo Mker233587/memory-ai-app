@@ -97,18 +97,35 @@ jobs:
 
       - name: Patch Android Java files
         run: |
-          MAIN_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java" | head -1))
-          REAL_PACKAGE=$(head -1 "$MAIN_DIR/MainActivity.java" | sed -n 's/^package \(.*\);/\1/p')
-          echo "Target dir: $MAIN_DIR"
-          echo "Real package: $REAL_PACKAGE"
-          cp android-src/MainActivity.java "$MAIN_DIR/MainActivity.java"
-          cp android-src/WakeWordService.java "$MAIN_DIR/WakeWordService.java"
-          cp android-src/VoiceRecordService.java "$MAIN_DIR/VoiceRecordService.java"
-          cp android-src/VoiceAssistantService.java "$MAIN_DIR/VoiceAssistantService.java"
-          cp android-src/AiKitConfig.java "$MAIN_DIR/AiKitConfig.java"
-          sed -i "s|^package .*;|package $REAL_PACKAGE;|" "$MAIN_DIR/MainActivity.java" "$MAIN_DIR/WakeWordService.java" "$MAIN_DIR/VoiceRecordService.java" "$MAIN_DIR/VoiceAssistantService.java" "$MAIN_DIR/AiKitConfig.java"          head -3 "$MAIN_DIR/MainActivity.java"
-          head -3 "$MAIN_DIR/WakeWordService.java"
-
+          python3 - << 'EOF'
+          import glob, re, os
+          files = glob.glob('android/app/src/main/java/**/MainActivity.java', recursive=True)
+          if not files:
+              raise SystemExit('MainActivity.java not found')
+          main_path = files[0]
+          main_dir = os.path.dirname(main_path)
+          real_package = None
+          with open(main_path) as f:
+              for line in f:
+                  m = re.match(r'^package\s+(.+);', line.strip())
+                  if m:
+                      real_package = m.group(1)
+                      break
+          print('Target dir:', main_dir)
+          print('Real package:', real_package)
+          src_dir = 'android-src'
+          for name in ['MainActivity.java', 'WakeWordService.java', 'VoiceRecordService.java', 'VoiceAssistantService.java', 'AiKitConfig.java']:
+              src = os.path.join(src_dir, name)
+              dst = os.path.join(main_dir, name)
+              if not os.path.exists(src):
+                  raise SystemExit(f'missing {src}')
+              with open(src, encoding='utf-8') as f:
+                  content = f.read()
+              content = re.sub(r'^package\s+.*;', f'package {real_package};', content, count=1, flags=re.M)
+              with open(dst, 'w', encoding='utf-8') as f:
+                  f.write(content)
+              print('wrote', dst)
+          EOF
       - name: Inject secrets (iFlytek + Bugly)
         run: |
           MAIN_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java" | head -1))
