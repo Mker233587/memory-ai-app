@@ -143,7 +143,7 @@ public class VoiceAssistantService extends Service {
             } else {
                 Log.e(TAG, "TTS init failed status=" + status);
             }
-        });
+        }, "com.iflytek.speechsuite");
     }
 
     private void markTtsDone(String utteranceId) {
