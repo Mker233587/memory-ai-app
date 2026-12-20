@@ -804,6 +804,11 @@ public class VoiceAssistantService extends Service {
                 .putString(KEY_PENDING_REPLY, reply)
                 .putBoolean(KEY_HAS_NEW, true)
                 .apply();
+        try {
+            MainActivity.notifyNativeDialog(asrText, reply);
+        } catch (Throwable t) {
+            Log.w(TAG, "通知 WebView 失败: " + t.getMessage());
+        }
     }
 
     private Notification buildNotification(String text) {
