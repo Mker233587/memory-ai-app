@@ -61,6 +61,9 @@ public class VoiceAssistantService extends Service {
     private static final int MAX_RECORD_MS = 20000;
     private static final int SILENCE_MS = 1200;
     private static final int SILENCE_THRESHOLD = 500;
+    private static final int BARGE_IN_THRESHOLD = 1500;
+    private static final int BARGE_IN_SUSTAIN_MS = 300;
+    private static final int BARGE_IN_COOLDOWN_MS = 500;
 
     // 连续对话参数
     private static final int LISTEN_TIMEOUT_MS = 8000;      // 沉默 8 秒退出
@@ -130,6 +133,7 @@ public class VoiceAssistantService extends Service {
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {}
                     @Override public void onDone(String utteranceId) { markTtsDone(utteranceId); }
+                    @Override public void onStop(String utteranceId, boolean interrupted) { markTtsDone(utteranceId); }
                     @Override public void onError(String utteranceId) { markTtsDone(utteranceId); }
                     @Override public void onError(String utteranceId, int errorCode) { markTtsDone(utteranceId); }
                 });
@@ -369,7 +373,6 @@ public class VoiceAssistantService extends Service {
         }
     }
 
-    // ===== SPEAKING：TTS 播报，播完回 LISTENING =====
     private void doSpeaking() {
         updateNotification("正在播报...");
         String reply = getPendingReply();
@@ -378,10 +381,16 @@ public class VoiceAssistantService extends Service {
             return;
         }
         speakNativeAndWait(reply, 60000);
-        // 阶段 1：不做打断，播完直接回 LISTENING
-        state = State.LISTENING;
+        if (bargeInTriggered) {
+            Log.i(TAG, "播报被打断，直接进录音");
+            // 用户打断是要说下一句，直接进 LISTENING
+            state = State.LISTENING;
+        } else {
+            // 正常播完，等 300ms 让扬声器余音消失，再进 LISTENING
+            sleepQuiet(300);
+            state = State.LISTENING;
+        }
     }
-
     private String getPendingReply() {
         SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         return sp.getString(KEY_PENDING_REPLY, "");
@@ -660,7 +669,10 @@ public class VoiceAssistantService extends Service {
         return bos.toByteArray();
     }
 
+    private volatile boolean bargeInTriggered = false;
+
     private void speakNativeAndWait(String text, long timeoutMs) {
+        bargeInTriggered = false;
         for (int i = 0; i < 50 && !ttsReady; i++) {
             sleepQuiet(100);
         }
@@ -672,19 +684,88 @@ public class VoiceAssistantService extends Service {
         ttsLastUtteranceId = utteranceId;
         synchronized (ttsDoneLock) { ttsDone = false; }
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+
+        // 开打断检测（VOICE_COMMUNICATION 源，系统 AEC 消 TTS 回声）
+        AudioRecord bargeRec = null;
+        Thread bargeThread = null;
+        long speakStart = System.currentTimeMillis();
+        try {
+            int bufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            bargeRec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, bufSize * 2);
+            if (bargeRec.getState() == AudioRecord.STATE_INITIALIZED) {
+                bargeRec.startRecording();
+                final AudioRecord rec = bargeRec;
+                bargeThread = new Thread(() -> {
+                    byte[] buf = new byte[BUFFER_SIZE];
+                    long sustainStart = 0;
+                    while (!ttsDone && !bargeInTriggered) {
+                        int n = rec.read(buf, 0, BUFFER_SIZE);
+                        if (n <= 0) continue;
+                        long now = System.currentTimeMillis();
+                        if (now - speakStart < BARGE_IN_COOLDOWN_MS) continue;
+                        if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {
+                            if (sustainStart == 0) sustainStart = now;
+                            if (now - sustainStart >= BARGE_IN_SUSTAIN_MS) {
+                                Log.i(TAG, "打断触发，停止 TTS");
+                                bargeInTriggered = true;
+                                try { if (tts != null) tts.stop(); } catch (Throwable t) {}
+                                synchronized (ttsDoneLock) { ttsDone = true; ttsDoneLock.notifyAll(); }
+                                break;
+                            }
+                        } else {
+                            sustainStart = 0;
+                        }
+                    }
+                }, "BargeInDetector");
+                bargeThread.start();
+            } else {
+                bargeRec.release();
+                bargeRec = null;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "打断检测启动失败: " + t.getMessage());
+            if (bargeRec != null) { try { bargeRec.release(); } catch (Throwable t2) {} bargeRec = null; }
+        }
+
         long deadline = System.currentTimeMillis() + timeoutMs;
         synchronized (ttsDoneLock) {
             while (!ttsDone) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) {
                     Log.w(TAG, "TTS 等待超时: " + text);
+                    try { if (tts != null) tts.stop(); } catch (Throwable t) {}
                     break;
                 }
                 try { ttsDoneLock.wait(left); } catch (InterruptedException e) { break; }
             }
         }
+
+        // 关打断检测
+        if (bargeThread != null) { try { bargeThread.interrupt(); } catch (Throwable t) {} }
+        if (bargeRec != null) {
+            try { bargeRec.stop(); } catch (Throwable t) {}
+            try { bargeRec.release(); } catch (Throwable t) {}
+        }
+        // 等检测线程退出
+        if (bargeThread != null) {
+            try { bargeThread.join(500); } catch (InterruptedException e) {}
+        }
+        // 如果打断触发，等 TTS 引擎真正停（onStop 已触发 ttsDone，这里只是保险）
+        if (bargeInTriggered) {
+            sleepQuiet(200);
+        }
     }
 
+    private boolean isVoiceAbove(byte[] buf, int len, int threshold) {
+        for (int i = 0; i + 1 < len; i += 2) {
+            int sample = (short) ((buf[i] & 0xFF) | (buf[i + 1] << 8));
+            if (Math.abs(sample) > threshold) return true;
+        }
+        return false;
+    }
     private void savePending(String asrText, String reply) {
         SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         sp.edit()
