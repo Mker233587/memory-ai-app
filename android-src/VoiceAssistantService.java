@@ -20,6 +20,8 @@ import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import android.widget.Toast;
 
+import com.github.gkonovalov.android_vad.Vad;
+import com.github.gkonovalov.android_vad.VadConfig;
 import com.iflytek.aikit.core.AiAudio;
 import com.iflytek.aikit.core.AiHandle;
 import com.iflytek.aikit.core.AiHelper;
@@ -88,6 +90,7 @@ public class VoiceAssistantService extends Service {
     private volatile boolean running = false;
     private Thread mainThread;
     private AudioRecord audioRecord;
+    private Vad vad;
 
     // TTS
     private TextToSpeech tts;
@@ -144,6 +147,17 @@ public class VoiceAssistantService extends Service {
                 }, "com.iflytek.speechsuite");
             }
         });
+        try {
+            vad = new Vad(VadConfig.newBuilder()
+                    .setSampleRate(VadConfig.SampleRate.SAMPLE_RATE_16K)
+                    .setFrameSize(VadConfig.FrameSize.FRAME_SIZE_320)
+                    .setMode(VadConfig.Mode.VERY_AGGRESSIVE)
+                    .build());
+            Log.i(TAG, "VAD 初始化成功");
+        } catch (Throwable t) {
+            Log.e(TAG, "VAD 初始化失败: " + t.getMessage(), t);
+            vad = null;
+        }
     }
         
     private void markTtsDone(String utteranceId) {
@@ -311,13 +325,30 @@ public class VoiceAssistantService extends Service {
                 int n = audioRecord.read(buffer, 0, BUFFER_SIZE);
                 if (n <= 0) continue;
                 long now = System.currentTimeMillis();
-                if (isVoice(buffer, n)) { hasVoice = true; lastVoiceTime = now; }
+                boolean voiceDetected = false;
+                if (vad != null) {
+                    short[] samples = new short[n / 2];
+                    for (int i = 0; i + 1 < n; i += 2) {
+                        samples[i / 2] = (short) ((buffer[i] & 0xFF) | (buffer[i + 1] << 8));
+                    }
+                    for (int off = 0; off + 320 <= samples.length; off += 320) {
+                        short[] frame = new short[320];
+                        System.arraycopy(samples, off, frame, 0, 320);
+                        if (vad.isSpeech(frame)) {
+                            voiceDetected = true;
+                            break;
+                        }
+                    }
+                } else {
+                    voiceDetected = isVoice(buffer, n);
+                }
+                if (voiceDetected) { hasVoice = true; lastVoiceTime = now; }
                 fos.write(buffer, 0, n);
                 totalBytes += n;
                 if (now - startTime >= MAX_RECORD_MS) break;
                 if (hasVoice && now - lastVoiceTime >= SILENCE_MS) break;
-                // 连续对话：全程没说话，超时退出
-                if (!hasVoice && now - startTime >= LISTEN_TIMEOUT_MS) {
+                // 连续对话：从最后一次检测到人声算，超时退出
+                if (now - lastVoiceTime >= LISTEN_TIMEOUT_MS) {
                     Log.i(TAG, "沉默超时，退出连续对话");
                     break;
                 }
@@ -843,6 +874,7 @@ public class VoiceAssistantService extends Service {
     public void onDestroy() {
         Log.i(TAG, "onDestroy 被调用");
         running = false;
+        if (vad != null) { try { vad.close(); } catch (Throwable t) {} vad = null; }
         releaseAudio();
         endSession();
         if (tts != null) { try { tts.stop(); tts.shutdown(); } catch (Throwable t) {} tts = null; }
