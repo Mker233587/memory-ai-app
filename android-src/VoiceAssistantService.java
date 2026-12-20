@@ -131,20 +131,19 @@ public class VoiceAssistantService extends Service {
         tts = new TextToSpeech(this, status -> {
             Log.i(TAG, "TTS init status=" + status);
             if (status == TextToSpeech.SUCCESS) {
-                tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String utteranceId) {}
-                    @Override public void onDone(String utteranceId) { markTtsDone(utteranceId); }
-                    @Override public void onStop(String utteranceId, boolean interrupted) { markTtsDone(utteranceId); }
-                    @Override public void onError(String utteranceId) { markTtsDone(utteranceId); }
-                    @Override public void onError(String utteranceId, int errorCode) { markTtsDone(utteranceId); }
-                });
-                ttsReady = true;
+                setupTts();
             } else {
-                Log.e(TAG, "TTS init failed status=" + status);
+                Log.w(TAG, "默认 TTS 失败，尝试讯飞引擎 status=" + status);
+                tts = new TextToSpeech(this, status2 -> {
+                    Log.i(TAG, "TTS(iflytek) init status=" + status2);
+                    if (status2 == TextToSpeech.SUCCESS) {
+                        setupTts();
+                    } else {
+                        Log.e(TAG, "TTS init failed status=" + status2);
+                    }
+                }, "com.iflytek.speechsuite");
             }
-        }, "com.iflytek.speechsuite");
-    }
+        });
 
     private void markTtsDone(String utteranceId) {
         if (utteranceId != null && utteranceId.equals(ttsLastUtteranceId)) {
