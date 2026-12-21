@@ -1,19 +1,9 @@
 {
-  "run_id": "50824621984",
-  "run_number": "119",
-  "commit": "d8accf5",
-  "status": "failure",
-  "finished_at": "2026-12-21T14:41:40.895006Z",
-  "apk_url": null,
-  "failure": {
-    "summary": "> Task :app:compileDebugJavaWithJavac FAILED\n/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:327: error: illegal start of expression\nprivate File recordToPcm() {\n^\n1 error",
-    "errors": [
-      "> Task :app:compileDebugJavaWithJavac FAILED\n/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:327: error: illegal start of expression\nprivate File recordToPcm() {\n^\n1 error",
-      "FAILURE: Build failed with an exception.",
-      "Execution failed for task ':app:compileDebugJavaWithJavac'.\n> Compilation failed; see the compiler error output for details.",
-      "BUILD FAILED in 40s\n44 actionable tasks: 44 executed"
-    ],
-    "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50824621984"
-  }
+  "run_id": "50826505177",
+  "run_number": "120",
+  "commit": "430efdf",
+  "status": "success",
+  "finished_at": "2026-12-21T14:52:16.073913Z",
+  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-120/app-debug.apk",
+  "failure": null
 }
