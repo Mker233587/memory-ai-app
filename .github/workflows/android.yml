@@ -261,21 +261,11 @@ jobs:
         with:
           ref: ci-status
           path: status-branch
-        continue-on-error: true
-
-      - name: Prepare ci-status branch
-        run: |
-          if [ ! -d status-branch/.git ]; then
-            mkdir -p status-branch
-            cd status-branch
-            git init
-            git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
-            git checkout -b ci-status
-          fi
 
       - name: Generate build-status.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
           python3 - << 'EOF'
@@ -292,10 +282,18 @@ jobs:
           truncated = False
           if status == 'failure':
               try:
-                  out = subprocess.run(
-                      ['gh', 'run', 'view', run_id, '--log'],
-                      capture_output=True, text=True, timeout=120
-                  ).stdout
+                  import time
+                  time.sleep(8)
+                  out = ''
+                  for attempt in range(2):
+                      r = subprocess.run(
+                          ['gh', 'run', 'view', run_id, '--log'],
+                          capture_output=True, text=True, timeout=120
+                      )
+                      if r.stdout and len(r.stdout) > 100:
+                          out = r.stdout
+                          break
+                      time.sleep(5)
                   pat = re.compile(
                       r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
                       re.I
