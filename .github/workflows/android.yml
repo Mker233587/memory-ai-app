@@ -387,4 +387,3 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"status\":\"$STATUS\",\"run_number\":$RUN_NUMBER,\"apk_url\":\"$APK_URL\"}"
           echo ""
-EOF
