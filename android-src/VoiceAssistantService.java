@@ -616,6 +616,28 @@ public class VoiceAssistantService extends Service {
         }
     }
 
+    private String getUserToken() {
+        SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return sp.getString(KEY_USER_TOKEN, "");
+    }
+
+    private boolean isWakeEnabled() {
+        SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return sp.getBoolean(KEY_WAKE_ENABLED, false);
+    }
+
+    private void handleAuthExpired() {
+        Log.w(TAG, "登录已过期，停止唤醒并通知网页");
+        try { speakNativeAndWait("登录已过期，请重新登录", 10000); } catch (Throwable t) {}
+        SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        sp.edit().putBoolean(KEY_WAKE_ENABLED, false).putString(KEY_USER_TOKEN, "").apply();
+        try { MainActivity.notifyAuthExpired(); } catch (Throwable t) {}
+        running = false;
+        stopSelf();
+    }
+
+    private boolean isVoice(byte[] buf, int len) {
+    
     private boolean isVoice(byte[] buf, int len) {
         for (int i = 0; i + 1 < len; i += 2) {
             int sample = (short) ((buf[i] & 0xFF) | (buf[i + 1] << 8));
@@ -671,7 +693,9 @@ public class VoiceAssistantService extends Service {
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setDoOutput(true);
         conn.setRequestMethod("POST");
-        conn.setRequestProperty("Authorization", "Bearer " + AiKitConfig.DEBUG_TOKEN);
+        String token = getUserToken();
+        if (token == null || token.isEmpty()) { handleAuthExpired(); return null; }
+        conn.setRequestProperty("Authorization", "Bearer " + token);
         conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
