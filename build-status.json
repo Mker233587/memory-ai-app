@@ -1,16 +1,19 @@
 {
-  "run_id": "50723228303",
-  "run_number": "108",
-  "commit": "bd895f9",
+  "run_id": "50723497199",
+  "run_number": "109",
+  "commit": "0c27f0a",
   "status": "failure",
-  "finished_at": "2026-12-21T03:46:29.798161Z",
+  "finished_at": "2026-12-21T03:48:06.673610Z",
   "apk_url": null,
   "failure": {
-    "summary": "[未找到 build.log artifact，可能是构建未失败或上传失败]",
+    "summary": "> Task :app:compileDebugJavaWithJavac FAILED\n/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:641: error: illegal start of expression\nprivate boolean isVoice(byte[] buf, int len) {\n^\n1 error",
     "errors": [
-      "[未找到 build.log artifact，可能是构建未失败或上传失败]"
+      "> Task :app:compileDebugJavaWithJavac FAILED\n/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:641: error: illegal start of expression\nprivate boolean isVoice(byte[] buf, int len) {\n^\n1 error",
+      "FAILURE: Build failed with an exception.",
+      "Execution failed for task ':app:compileDebugJavaWithJavac'.\n> Compilation failed; see the compiler error output for details.",
+      "BUILD FAILED in 32s\n37 actionable tasks: 37 executed"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50723228303"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50723497199"
   }
 }
