@@ -342,7 +342,7 @@ jobs:
           git config user.name "GitHub Actions"
           git add build-status.json
           git commit -m "ci: build ${GITHUB_RUN_NUMBER} ${GITHUB_SHA}" || true
-          git push origin ci-status
+          git push --force-with-lease origin ci-status
 
       - name: Update backend ci-status
         run: |
