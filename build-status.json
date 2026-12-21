@@ -1,16 +1,16 @@
 {
-  "run_id": "50702208284",
-  "run_number": "92",
-  "commit": "650bb52",
+  "run_id": "50702933629",
+  "run_number": "93",
+  "commit": "bd6d1b5",
   "status": "failure",
-  "finished_at": "2026-12-21T00:42:14.755104Z",
+  "finished_at": "2026-12-21T00:47:49.461404Z",
   "apk_url": null,
   "failure": {
-    "summary": "[gh 拉日志失败] run 50702208284 is still in progress; logs will be available when it is complete\n",
+    "summary": "[gh 拉日志失败] run 50702933629 is still in progress; logs will be available when it is complete\n",
     "errors": [
-      "[gh 拉日志失败] run 50702208284 is still in progress; logs will be available when it is complete\n"
+      "[gh 拉日志失败] run 50702933629 is still in progress; logs will be available when it is complete\n"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50702208284"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50702933629"
   }
 }
