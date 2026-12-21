@@ -1,25 +1,23 @@
 {
-  "run_id": "50707576404",
-  "run_number": "98",
-  "commit": "5ff80f3",
+  "run_id": "50707713831",
+  "run_number": "99",
+  "commit": "3c05601",
   "status": "failure",
-  "finished_at": "2026-12-21T01:29:32.377266Z",
+  "finished_at": "2026-12-21T01:30:09.787600Z",
   "apk_url": null,
   "failure": {
     "summary": "> Task :app:compileDebugJavaWithJavac FAILED",
     "errors": [
       "> Task :app:compileDebugJavaWithJavac FAILED",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:157: error: package VadConfig does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:156: error: package VadConfig does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:155: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:154: error: constructor VadWebRTC in class VadWebRTC cannot be applied to given types;",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:340: error: cannot find symbol",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:880: error: cannot find symbol",
       "FAILURE: Build failed with an exception.",
       "Execution failed for task ':app:compileDebugJavaWithJavac'.",
       "> Compilation failed; see the compiler error output for details.",
-      "BUILD FAILED in 39s"
+      "BUILD FAILED in 43s"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50707576404"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50707713831"
   }
 }
