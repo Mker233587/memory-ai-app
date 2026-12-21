@@ -212,6 +212,15 @@ jobs:
           open(p, 'w').write(s)
           EOF
 
+      - name: Mark build status building
+        if: always()
+        run: |
+          curl -s -X POST "https://memory-ai.pages.dev/api/ci-status" \
+            -H "Authorization: Bearer ${{ secrets.DEBUG_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"status\":\"building\",\"run_number\":${{ github.run_number }}}"
+          echo ""
+          
       - name: Build Debug APK
         run: |
           cd android
@@ -236,3 +245,115 @@ jobs:
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  report:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Checkout ci-status branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci-status
+          path: status-branch
+        continue-on-error: true
+
+      - name: Prepare ci-status branch
+        run: |
+          if [ ! -d status-branch/.git ]; then
+            mkdir -p status-branch
+            cd status-branch
+            git init
+            git remote add origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+            git checkout -b ci-status
+          fi
+
+      - name: Generate build-status.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, re, subprocess, datetime
+
+          result = os.environ.get('BUILD_RESULT', 'failure')
+          run_id = os.environ['GITHUB_RUN_ID']
+          run_number = os.environ['GITHUB_RUN_NUMBER']
+          sha = os.environ['GITHUB_SHA'][:7]
+          repo = os.environ['GITHUB_REPOSITORY']
+          status = 'success' if result == 'success' else 'failure'
+
+          errors = []
+          truncated = False
+          if status == 'failure':
+              try:
+                  out = subprocess.run(
+                      ['gh', 'run', 'view', run_id, '--log'],
+                      capture_output=True, text=True, timeout=120
+                  ).stdout
+                  pat = re.compile(
+                      r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
+                      re.I
+                  )
+                  lines = [l.strip() for l in out.splitlines() if pat.search(l)]
+                  # 去重保序
+                  seen = set()
+                  uniq = []
+                  for l in lines:
+                      if l not in seen:
+                          seen.add(l); uniq.append(l)
+                  MAX = 60
+                  if len(uniq) > MAX:
+                      truncated = True
+                      uniq = uniq[:MAX]
+                  errors = uniq
+              except Exception as e:
+                  errors = [f'[拉日志失败: {e}]']
+
+          data = {
+              'run_id': run_id,
+              'run_number': run_number,
+              'commit': sha,
+              'status': status,
+              'finished_at': datetime.datetime.utcnow().isoformat() + 'Z',
+              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/app-debug.apk' if status == 'success' else None,
+              'failure': None if status == 'success' else {
+                  'summary': errors[0] if errors else '构建失败，未匹配到具体错误行（可能为环境/网络问题）',
+                  'errors': errors,
+                  'truncated': truncated,
+                  'full_log_url': f'https://github.com/{repo}/actions/runs/{run_id}'
+              }
+          }
+          with open('status-branch/build-status.json', 'w') as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          EOF
+
+      - name: Push ci-status
+        run: |
+          cd status-branch
+          git config user.email "actions@github.com"
+          git config user.name "GitHub Actions"
+          git add build-status.json
+          git commit -m "ci: build ${GITHUB_RUN_NUMBER} ${GITHUB_SHA}" || true
+          git push origin ci-status
+
+      - name: Update backend ci-status
+        run: |
+          STATUS=$(python3 -c "import json;print(json.load(open('status-branch/build-status.json'))['status'])")
+          RUN_NUMBER=${{ github.run_number }}
+          if [ "$STATUS" = "success" ]; then
+            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/app-debug.apk"
+          else
+            APK_URL=""
+          fi
+          curl -s -X POST "https://memory-ai.pages.dev/api/ci-status" \
+            -H "Authorization: Bearer ${{ secrets.DEBUG_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"status\":\"$STATUS\",\"run_number\":$RUN_NUMBER,\"apk_url\":\"$APK_URL\"}"
+          echo ""
