@@ -258,7 +258,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           files: |
-            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/bentley.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
