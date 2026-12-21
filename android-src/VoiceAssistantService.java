@@ -304,11 +304,6 @@ public class VoiceAssistantService extends Service {
             returnToWake("max_session", true);
             return;
         }
-        if (System.currentTimeMillis() - sessionStartTime >= MAX_SESSION_MS) {
-            Log.i(TAG, "达到总时长上限，退出连续对话");
-            exitContinuous();
-            return;
-        }
         silenceTimeout = false;
         File pcm = recordToPcm();
         if (silenceTimeout) {
@@ -323,6 +318,7 @@ public class VoiceAssistantService extends Service {
         }
         turnCount++;
         state = State.PROCESSING;
+    }
 
     private File recordToPcm() {
         File outFile = new File(getFilesDir(), "voice_rec.pcm");
