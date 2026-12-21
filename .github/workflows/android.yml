@@ -357,7 +357,7 @@ jobs:
               'commit': sha,
               'status': status,
               'finished_at': datetime.datetime.utcnow().isoformat() + 'Z',
-              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/app-debug.apk' if status == 'success' else None,
+              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/bentley.apk' if status == 'success' else None,
               'failure': None if status == 'success' else {
                   'summary': errors[0] if errors else '构建失败，未匹配到具体错误行（可能为环境/网络问题）',
                   'errors': errors,
