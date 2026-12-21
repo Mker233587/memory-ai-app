@@ -322,6 +322,7 @@ public class MainActivity extends BridgeActivity {
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
+                Log.i("MainActivity", "downloadAndInstall start url=" + urlStr + " name=" + fileName);
                 URL url = new URL(urlStr);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setConnectTimeout(15000);
@@ -332,7 +333,9 @@ public class MainActivity extends BridgeActivity {
                     Log.w("MainActivity", "下载失败 HTTP " + code);
                     return;
                 }
-                File dir = new File(getExternalFilesDir(null), "apk");
+                File baseDir = getExternalFilesDir(null);
+                if (baseDir == null) baseDir = getCacheDir();
+                File dir = new File(baseDir, "apk");
                 if (!dir.exists()) dir.mkdirs();
                 File out = new File(dir, fileName);
                 InputStream is = conn.getInputStream();
@@ -348,13 +351,19 @@ public class MainActivity extends BridgeActivity {
                     startActivity(settings);
                     return;
                 }
-                Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+                Uri uri;
+                try {
+                    uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+                } catch (Throwable fe) {
+                    Log.e("MainActivity", "FileProvider 失败: " + fe.getMessage(), fe);
+                    uri = Uri.fromFile(out);
+                }
                 Intent install = new Intent(Intent.ACTION_VIEW);
                 install.setDataAndType(uri, "application/vnd.android.package-archive");
                 install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(install);
             } catch (Throwable t) {
-                Log.e("MainActivity", "下载安装失败: " + t.getMessage(), t);
+                Log.e("MainActivity", "下载安装失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -375,8 +384,14 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public void downloadAndInstall(String url, String fileName) {
-            downloadAndInstall(url, fileName);
+        public String downloadAndInstall(String url, String fileName) {
+            try {
+                downloadAndInstall(url, fileName);
+                return "ok";
+            } catch (Throwable t) {
+                Log.e("MainActivity", "UpdateBridge.downloadAndInstall 异常: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
+                return "error: " + t.getClass().getSimpleName() + " " + (t.getMessage() == null ? "" : t.getMessage());
+            }
         }
     }
 }
