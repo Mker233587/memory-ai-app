@@ -283,9 +283,10 @@ jobs:
           if status == 'failure':
               try:
                   import time
-                  time.sleep(8)
+                  time.sleep(15)
                   out = ''
-                  for attempt in range(2):
+                  err = ''
+                  for attempt in range(3):
                       r = subprocess.run(
                           ['gh', 'run', 'view', run_id, '--log'],
                           capture_output=True, text=True, timeout=120
@@ -293,25 +294,27 @@ jobs:
                       if r.stdout and len(r.stdout) > 100:
                           out = r.stdout
                           break
-                      time.sleep(5)
-                  pat = re.compile(
-                      r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
-                      re.I
-                  )
-                  lines = [l.strip() for l in out.splitlines() if pat.search(l)]
-                  # 去重保序
-                  seen = set()
-                  uniq = []
-                  for l in lines:
-                      if l not in seen:
-                          seen.add(l); uniq.append(l)
-                  MAX = 60
-                  if len(uniq) > MAX:
-                      truncated = True
-                      uniq = uniq[:MAX]
-                  errors = uniq
+                      err = (r.stderr or '')[:500]
+                      time.sleep(10)
+                  if not out:
+                      errors = [f'[gh 拉日志失败] {err}']
+                  else:
+                      pat = re.compile(
+                          r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
+                          re.I
+                      )
+                      lines = [l.strip() for l in out.splitlines() if pat.search(l)]
+                      seen = set(); uniq = []
+                      for l in lines:
+                          if l not in seen:
+                              seen.add(l); uniq.append(l)
+                      MAX = 60
+                      if len(uniq) > MAX:
+                          truncated = True
+                          uniq = uniq[:MAX]
+                      errors = uniq if uniq else ['[日志已拉取但未匹配到错误行，请手动查看 full_log_url]']
               except Exception as e:
-                  errors = [f'[拉日志失败: {e}]']
+                  errors = [f'[拉日志异常: {e}]']
 
           data = {
               'run_id': run_id,
