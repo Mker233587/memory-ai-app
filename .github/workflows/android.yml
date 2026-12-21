@@ -121,7 +121,7 @@ jobs:
           print('Target dir:', main_dir)
           print('Real package:', real_package)
           src_dir = 'android-src'
-          for name in ['MainActivity.java', 'WakeWordService.java', 'VoiceRecordService.java', 'VoiceAssistantService.java', 'AiKitConfig.java']:
+          for name in ['MainActivity.java', 'VoiceAssistantService.java', 'AiKitConfig.java']:
               src = os.path.join(src_dir, name)
               dst = os.path.join(main_dir, name)
               if not os.path.exists(src):
@@ -145,14 +145,12 @@ jobs:
           sed -i "s|__DEBUG_TOKEN__|${{ secrets.DEBUG_TOKEN }}|g" "$CFG"
           grep -n 'APPID\|APIKEY\|APISECRET\|BUGLY' "$CFG" | head -15
 
-      - name: Register WakeWordService in Manifest
+      - name: Register VoiceAssistantService in Manifest
         run: |
           python3 - << 'EOF'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p).read()
           services = [
-              ('WakeWordService', '.WakeWordService'),
-              ('VoiceRecordService', '.VoiceRecordService'),
               ('VoiceAssistantService', '.VoiceAssistantService'),
           ]
           for name, cls in services:
