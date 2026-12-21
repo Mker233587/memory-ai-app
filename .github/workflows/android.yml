@@ -67,6 +67,9 @@ jobs:
           mkdir -p android/app/libs
           cp "$ROOT/SDK/AIKit.aar" android/app/libs/AIKit.aar
           cp "$ROOT/SDK/android-vad-webrtc-v2.0.10-release.aar" android/app/libs/android-vad-webrtc.aar
+          mkdir -p /tmp/vadcheck && unzip -q -o android/app/libs/android-vad-webrtc.aar -d /tmp/vadcheck || true
+          ls -la /tmp/vadcheck || true
+          if [ -f /tmp/vadcheck/classes.jar ]; then jar tf /tmp/vadcheck/classes.jar | head -50; fi
           ls -lh android/app/libs/AIKit.aar
           ls -lh android/app/libs/android-vad-webrtc.aar
           mkdir -p android/app/src/main/assets/aikit-res/ivw
