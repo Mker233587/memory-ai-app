@@ -67,9 +67,9 @@ public class VoiceAssistantService extends Service {
     private static final int MAX_RECORD_MS = 20000;
     private static final int SILENCE_MS = 1200;
     private static final int SILENCE_THRESHOLD = 500;
-    private static final int BARGE_IN_THRESHOLD = 600;
-    private static final int BARGE_IN_SUSTAIN_MS = 300;
-    private static final int BARGE_IN_COOLDOWN_MS = 500;
+    private static final int BARGE_IN_THRESHOLD = 800;
+    private static final int BARGE_IN_SUSTAIN_MS = 400;
+    private static final int BARGE_IN_COOLDOWN_MS = 700;
 
     // 连续对话参数
     private static final int LISTEN_TIMEOUT_MS = 8000;      // 沉默 8 秒退出
@@ -307,8 +307,14 @@ public class VoiceAssistantService extends Service {
         silenceTimeout = false;
         File pcm = recordToPcm();
         if (silenceTimeout) {
-            Log.i(TAG, "静默超时，直接退出连续对话");
-            returnToWake("silence", true);
+            asrEmptyCount++;
+            Log.w(TAG, "静默超时 count=" + asrEmptyCount);
+            if (asrEmptyCount >= MAX_ASR_EMPTY) {
+                returnToWake("silence", true);
+            } else {
+                speakNativeAndWait("没听清，再说一遍", 10000, false);
+                state = State.LISTENING;
+            }
             return;
         }
         if (pcm == null || pcm.length() == 0) {
