@@ -1,23 +1,9 @@
 {
-  "run_id": "50709070108",
-  "run_number": "100",
-  "commit": "f46c894",
-  "status": "failure",
-  "finished_at": "2026-12-21T01:43:53.549814Z",
-  "apk_url": null,
-  "failure": {
-    "summary": "> Task :app:compileDebugJavaWithJavac FAILED",
-    "errors": [
-      "> Task :app:compileDebugJavaWithJavac FAILED",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:154: error: constructor VadWebRTC in class VadWebRTC cannot be applied to given types;",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:340: error: cannot find symbol",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:880: error: cannot find symbol",
-      "FAILURE: Build failed with an exception.",
-      "Execution failed for task ':app:compileDebugJavaWithJavac'.",
-      "> Compilation failed; see the compiler error output for details.",
-      "BUILD FAILED in 50s"
-    ],
-    "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50709070108"
-  }
+  "run_id": "50711215499",
+  "run_number": "101",
+  "commit": "3716031",
+  "status": "success",
+  "finished_at": "2026-12-21T02:02:21.151657Z",
+  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-101/app-debug.apk",
+  "failure": null
 }
