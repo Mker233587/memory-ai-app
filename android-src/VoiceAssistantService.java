@@ -78,7 +78,8 @@ public class VoiceAssistantService extends Service {
     private static final int MAX_ASR_EMPTY = 2;             // ASR 连续空退出
     private static final int MAX_CHAT_FAIL = 2;             // CHAT 连续失败退出
     private static final String[] EXIT_KEYWORDS = {"退下", "结束", "没事了", "不用了"};
-
+    private static final String EXIT_BYE_TEXT = "先这样，有事再叫我";
+    
     public static final String PREFS = "voice_rec";
     public static final String KEY_PATH = "last_path";
     public static final String KEY_LEN = "last_len";
@@ -120,6 +121,7 @@ public class VoiceAssistantService extends Service {
     private int chatFailCount = 0;
 
     private final AtomicBoolean wakeHit = new AtomicBoolean(false);
+    private volatile boolean silenceTimeout = false;
 
     @Override
     public void onCreate() {
@@ -294,7 +296,12 @@ public class VoiceAssistantService extends Service {
         // 检查轮数/时长兜底
         if (turnCount >= MAX_TURNS) {
             Log.i(TAG, "达到轮数上限，退出连续对话");
-            exitContinuous();
+            returnToWake("max_turns", true);
+            return;
+        }
+        if (System.currentTimeMillis() - sessionStartTime >= MAX_SESSION_MS) {
+            Log.i(TAG, "达到总时长上限，退出连续对话");
+            returnToWake("max_session", true);
             return;
         }
         if (System.currentTimeMillis() - sessionStartTime >= MAX_SESSION_MS) {
@@ -302,7 +309,13 @@ public class VoiceAssistantService extends Service {
             exitContinuous();
             return;
         }
+        silenceTimeout = false;
         File pcm = recordToPcm();
+        if (silenceTimeout) {
+            Log.i(TAG, "静默超时，直接退出连续对话");
+            returnToWake("silence", true);
+            return;
+        }
         if (pcm == null || pcm.length() == 0) {
             Log.w(TAG, "没录到音频");
             state = State.IDLE_WAKE;
@@ -310,7 +323,6 @@ public class VoiceAssistantService extends Service {
         }
         turnCount++;
         state = State.PROCESSING;
-    }
 
     private File recordToPcm() {
         File outFile = new File(getFilesDir(), "voice_rec.pcm");
@@ -347,7 +359,16 @@ public class VoiceAssistantService extends Service {
                     for (int off = 0; off + 320 <= samples.length; off += 320) {
                         short[] frame = new short[320];
                         System.arraycopy(samples, off, frame, 0, 320);
-                        if (vad.isSpeech(frame)) {
+                        int peak = 0;
+                        long sumSq = 0;
+                        for (int i = 0; i < 320; i++) {
+                            short s = frame[i];
+                            int a = Math.abs(s);
+                            if (a > peak) peak = a;
+                            sumSq += (long) s * s;
+                        }
+                        int rms = (int) Math.sqrt((double) sumSq / 320);
+                        if (vad.isSpeech(frame) && peak > 600 && rms > 250) {
                             voiceDetected = true;
                             break;
                         }
@@ -363,6 +384,7 @@ public class VoiceAssistantService extends Service {
                 // 连续对话：从最后一次检测到人声算，超时退出
                 if (now - lastVoiceTime >= LISTEN_TIMEOUT_MS) {
                     Log.i(TAG, "沉默超时，退出连续对话");
+                    silenceTimeout = true;
                     break;
                 }
             }
@@ -394,7 +416,7 @@ public class VoiceAssistantService extends Service {
                 asrEmptyCount++;
                 Log.w(TAG, "ASR 空结果 count=" + asrEmptyCount);
                 if (asrEmptyCount >= MAX_ASR_EMPTY) {
-                    exitContinuous();
+                    returnToWake("asr_empty", false);
                 } else {
                     state = State.LISTENING;
                 }
@@ -403,12 +425,11 @@ public class VoiceAssistantService extends Service {
             asrEmptyCount = 0;
 
             // 退出关键词
+            String normText = asrText.replaceAll("[\\s，。！？,.!?、；;：:]", "");
             for (String kw : EXIT_KEYWORDS) {
-                if (asrText.contains(kw)) {
+                if (normText.contains(kw)) {
                     Log.i(TAG, "命中退出关键词: " + kw);
-                    // 不调 CHAT，直接退出，播一句
-                    speakNativeAndWait("先这样，有事再叫我", 10000);
-                    state = State.IDLE_WAKE;
+                    returnToWake("keyword:" + kw, true);
                     return;
                 }
             }
@@ -419,7 +440,7 @@ public class VoiceAssistantService extends Service {
                 chatFailCount++;
                 Log.w(TAG, "CHAT 失败 count=" + chatFailCount);
                 if (chatFailCount >= MAX_CHAT_FAIL) {
-                    exitContinuous();
+                    returnToWake("chat_fail", false);
                 } else {
                     state = State.LISTENING;
                 }
@@ -431,7 +452,7 @@ public class VoiceAssistantService extends Service {
         } catch (Throwable t) {
             Log.e(TAG, "PROCESSING 异常: " + t.getMessage(), t);
             chatFailCount++;
-            if (chatFailCount >= MAX_CHAT_FAIL) exitContinuous();
+            if (chatFailCount >= MAX_CHAT_FAIL) returnToWake("processing_error", false);
             else state = State.LISTENING;
         }
     }
@@ -459,11 +480,18 @@ public class VoiceAssistantService extends Service {
         return sp.getString(KEY_PENDING_REPLY, "");
     }
 
-    private void exitContinuous() {
+    private void returnToWake(String reason, boolean speak) {
+        Log.i(TAG, "退出连续对话 -> IDLE_WAKE, reason=" + reason + ", speak=" + speak);
         turnCount = 0;
         sessionStartTime = 0;
         asrEmptyCount = 0;
         chatFailCount = 0;
+        wakeHit.set(false);
+        releaseAudio();
+        endSession();
+        if (speak) {
+            speakNativeAndWait(EXIT_BYE_TEXT, 10000, false);
+        }
         state = State.IDLE_WAKE;
     }
 
@@ -773,6 +801,10 @@ public class VoiceAssistantService extends Service {
     private volatile boolean bargeInTriggered = false;
 
     private void speakNativeAndWait(String text, long timeoutMs) {
+        speakNativeAndWait(text, timeoutMs, true);
+    }
+
+    private void speakNativeAndWait(String text, long timeoutMs, boolean enableBargeIn) {
         bargeInTriggered = false;
         for (int i = 0; i < 100 && !ttsReady; i++) {
             sleepQuiet(100);
@@ -790,44 +822,47 @@ public class VoiceAssistantService extends Service {
         AudioRecord bargeRec = null;
         Thread bargeThread = null;
         long speakStart = System.currentTimeMillis();
-        try {
-            int bufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            bargeRec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, bufSize * 2);
-            if (bargeRec.getState() == AudioRecord.STATE_INITIALIZED) {
-                bargeRec.startRecording();
-                final AudioRecord rec = bargeRec;
-                bargeThread = new Thread(() -> {
-                    byte[] buf = new byte[BUFFER_SIZE];
-                    long sustainStart = 0;
-                    while (!ttsDone && !bargeInTriggered) {
-                        int n = rec.read(buf, 0, BUFFER_SIZE);
-                        if (n <= 0) continue;
-                        long now = System.currentTimeMillis();
-                        if (now - speakStart < BARGE_IN_COOLDOWN_MS) continue;
-                        if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {                            if (sustainStart == 0) sustainStart = now;
-                            if (now - sustainStart >= BARGE_IN_SUSTAIN_MS) {
-                                Log.i(TAG, "打断触发，停止 TTS");
-                                bargeInTriggered = true;
-                                try { if (tts != null) tts.stop(); } catch (Throwable t) {}
-                                synchronized (ttsDoneLock) { ttsDone = true; ttsDoneLock.notifyAll(); }
-                                break;
+        if (enableBargeIn) {
+            try {
+                int bufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                bargeRec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                        SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT, bufSize * 2);
+                if (bargeRec.getState() == AudioRecord.STATE_INITIALIZED) {
+                    bargeRec.startRecording();
+                    final AudioRecord rec = bargeRec;
+                    bargeThread = new Thread(() -> {
+                        byte[] buf = new byte[BUFFER_SIZE];
+                        long sustainStart = 0;
+                        while (!ttsDone && !bargeInTriggered) {
+                            int n = rec.read(buf, 0, BUFFER_SIZE);
+                            if (n <= 0) continue;
+                            long now = System.currentTimeMillis();
+                            if (now - speakStart < BARGE_IN_COOLDOWN_MS) continue;
+                            if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {
+                                if (sustainStart == 0) sustainStart = now;
+                                if (now - sustainStart >= BARGE_IN_SUSTAIN_MS) {
+                                    Log.i(TAG, "打断触发，停止 TTS");
+                                    bargeInTriggered = true;
+                                    try { if (tts != null) tts.stop(); } catch (Throwable t) {}
+                                    synchronized (ttsDoneLock) { ttsDone = true; ttsDoneLock.notifyAll(); }
+                                    break;
+                                }
+                            } else {
+                                sustainStart = 0;
                             }
-                        } else {
-                            sustainStart = 0;
                         }
-                    }
-                }, "BargeInDetector");
-                bargeThread.start();
-            } else {
-                bargeRec.release();
-                bargeRec = null;
+                    }, "BargeInDetector");
+                    bargeThread.start();
+                } else {
+                    bargeRec.release();
+                    bargeRec = null;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "打断检测启动失败: " + t.getMessage());
+                if (bargeRec != null) { try { bargeRec.release(); } catch (Throwable t2) {} bargeRec = null; }
             }
-        } catch (Throwable t) {
-            Log.w(TAG, "打断检测启动失败: " + t.getMessage());
-            if (bargeRec != null) { try { bargeRec.release(); } catch (Throwable t2) {} bargeRec = null; }
         }
 
         long deadline = System.currentTimeMillis() + timeoutMs;
