@@ -1,27 +1,25 @@
 {
-  "run_id": "50706963720",
-  "run_number": "97",
-  "commit": "72eb443",
+  "run_id": "50707576404",
+  "run_number": "98",
+  "commit": "5ff80f3",
   "status": "failure",
-  "finished_at": "2026-12-21T01:24:15.354150Z",
+  "finished_at": "2026-12-21T01:29:32.377266Z",
   "apk_url": null,
   "failure": {
     "summary": "> Task :app:compileDebugJavaWithJavac FAILED",
     "errors": [
       "> Task :app:compileDebugJavaWithJavac FAILED",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:23: error: package com.github.gkonovalov.vad does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:24: error: package com.github.gkonovalov.vad does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:93: error: cannot find symbol",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:154: error: package VadConfig does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:153: error: package VadConfig does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:152: error: package VadConfig does not exist",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:151: error: cannot find symbol",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:157: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:156: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:155: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:340: error: cannot find symbol",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:880: error: cannot find symbol",
       "FAILURE: Build failed with an exception.",
       "Execution failed for task ':app:compileDebugJavaWithJavac'.",
       "> Compilation failed; see the compiler error output for details.",
-      "BUILD FAILED in 51s"
+      "BUILD FAILED in 39s"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50706963720"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50707576404"
   }
 }
