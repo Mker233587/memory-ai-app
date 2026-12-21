@@ -69,7 +69,19 @@ jobs:
           cp "$ROOT/SDK/android-vad-webrtc-v2.0.10-release.aar" android/app/libs/android-vad-webrtc.aar
           mkdir -p /tmp/vadcheck && unzip -q -o android/app/libs/android-vad-webrtc.aar -d /tmp/vadcheck || true
           ls -la /tmp/vadcheck || true
-          if [ -f /tmp/vadcheck/classes.jar ]; then jar tf /tmp/vadcheck/classes.jar | head -50; fi
+          if [ -f /tmp/vadcheck/classes.jar ]; then
+            jar tf /tmp/vadcheck/classes.jar | head -50
+            echo "===== Vad ====="
+            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.Vad || true
+            echo "===== VadWebRTC ====="
+            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.VadWebRTC || true
+            echo "===== SampleRate ====="
+            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.SampleRate || true
+            echo "===== FrameSize ====="
+            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.FrameSize || true
+            echo "===== Mode ====="
+            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.Mode || true
+          fi
           ls -lh android/app/libs/AIKit.aar
           ls -lh android/app/libs/android-vad-webrtc.aar
           mkdir -p android/app/src/main/assets/aikit-res/ivw
