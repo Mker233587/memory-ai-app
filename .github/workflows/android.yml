@@ -121,7 +121,7 @@ jobs:
           print('Target dir:', main_dir)
           print('Real package:', real_package)
           src_dir = 'android-src'
-          for name in ['MainActivity.java', 'VoiceAssistantService.java', 'AiKitConfig.java']:
+          for name in ['MainActivity.java', 'VoiceAssistantService.java', 'AiKitConfig.java', 'VadCalibrationActivity.java']:
               src = os.path.join(src_dir, name)
               dst = os.path.join(main_dir, name)
               if not os.path.exists(src):
@@ -157,6 +157,9 @@ jobs:
               if name not in s:
                   tag = f'        <service\n            android:name="{cls}"\n            android:exported="false"\n            android:foregroundServiceType="microphone" />\n'
                   s = s.replace('</application>', tag + '    </application>', 1)
+          if 'VadCalibrationActivity' not in s:
+              act = '        <activity\n            android:name=".VadCalibrationActivity"\n            android:exported="false" />\n'
+              s = s.replace('</application>', act + '    </application>', 1)
           open(p, 'w').write(s)
           EOF
           grep -A3 'WakeWordService' android/app/src/main/AndroidManifest.xml || true
