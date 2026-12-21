@@ -67,21 +67,6 @@ jobs:
           mkdir -p android/app/libs
           cp "$ROOT/SDK/AIKit.aar" android/app/libs/AIKit.aar
           cp "$ROOT/SDK/android-vad-webrtc-v2.0.10-release.aar" android/app/libs/android-vad-webrtc.aar
-          mkdir -p /tmp/vadcheck && unzip -q -o android/app/libs/android-vad-webrtc.aar -d /tmp/vadcheck || true
-          ls -la /tmp/vadcheck || true
-          if [ -f /tmp/vadcheck/classes.jar ]; then
-            jar tf /tmp/vadcheck/classes.jar | head -50
-            echo "===== Vad ====="
-            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.Vad || true
-            echo "===== VadWebRTC ====="
-            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.VadWebRTC || true
-            echo "===== SampleRate ====="
-            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.SampleRate || true
-            echo "===== FrameSize ====="
-            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.FrameSize || true
-            echo "===== Mode ====="
-            javap -classpath /tmp/vadcheck/classes.jar com.konovalov.vad.webrtc.config.Mode || true
-          fi
           ls -lh android/app/libs/AIKit.aar
           ls -lh android/app/libs/android-vad-webrtc.aar
           mkdir -p android/app/src/main/assets/aikit-res/ivw
@@ -100,7 +85,7 @@ jobs:
             sed -i '0,/<application/s|<application|    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n    <application|' "$MANIFEST"
           fi
           head -60 "$MANIFEST"
-              
+
       - name: Add AIKit + Bugly dependency
         run: |
           cd android
@@ -148,6 +133,7 @@ jobs:
                   f.write(content)
               print('wrote', dst)
           EOF
+
       - name: Inject secrets (iFlytek + Bugly)
         run: |
           MAIN_DIR=$(dirname $(find android/app/src/main/java -name "MainActivity.java" | head -1))
@@ -235,7 +221,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"status\":\"building\",\"run_number\":${{ github.run_number }}}"
           echo ""
-          
+
       - name: Build Debug APK
         id: build_apk
         run: |
@@ -244,6 +230,13 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
         continue-on-error: false
+
+      - name: Extract key errors
+        if: failure()
+        run: |
+          echo "===== KEY ERRORS ====="
+          grep -n -A4 -E 'error:|cannot find symbol|FAILURE' build.log | head -120 || true
+          echo "===== END KEY ERRORS ====="
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -263,7 +256,7 @@ jobs:
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          
+
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -271,6 +264,7 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
+
   report:
     needs: build
     if: always()
@@ -303,7 +297,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
           python3 - << 'EOF'
-          import os, json, re, subprocess, datetime
+          import os, json, re, datetime
 
           result = os.environ.get('BUILD_RESULT', 'failure')
           run_id = os.environ['GITHUB_RUN_ID']
@@ -315,21 +309,35 @@ jobs:
           errors = []
           truncated = False
           if status == 'failure':
-              import os as _os
               log_path = 'logs/build.log'
-              if _os.path.exists(log_path):
+              if os.path.exists(log_path):
                   with open(log_path, encoding='utf-8', errors='ignore') as f:
-                      out = f.read()
+                      all_lines = f.read().splitlines()
                   pat = re.compile(
                       r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
                       re.I
                   )
-                  lines = [l.strip() for l in out.splitlines() if pat.search(l)]
+                  blocks = []
+                  i = 0
+                  while i < len(all_lines):
+                      if pat.search(all_lines[i]):
+                          block = [all_lines[i].strip()]
+                          for j in range(i + 1, min(i + 5, len(all_lines))):
+                              nxt = all_lines[j].rstrip()
+                              if not nxt.strip():
+                                  break
+                              if pat.search(nxt) and j > i + 1:
+                                  break
+                              block.append(nxt.strip())
+                          blocks.append('\n'.join(block))
+                          i += len(block)
+                      else:
+                          i += 1
                   seen = set(); uniq = []
-                  for l in lines:
-                      if l not in seen:
-                          seen.add(l); uniq.append(l)
-                  MAX = 60
+                  for b in blocks:
+                      if b not in seen:
+                          seen.add(b); uniq.append(b)
+                  MAX = 30
                   if len(uniq) > MAX:
                       truncated = True
                       uniq = uniq[:MAX]
@@ -379,3 +387,4 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"status\":\"$STATUS\",\"run_number\":$RUN_NUMBER,\"apk_url\":\"$APK_URL\"}"
           echo ""
+EOF
