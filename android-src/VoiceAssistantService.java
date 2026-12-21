@@ -20,8 +20,8 @@ import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import android.widget.Toast;
 
-import com.github.gkonovalov.android_vad.Vad;
-import com.github.gkonovalov.android_vad.VadConfig;
+import com.github.gkonovalov.vad.Vad;
+import com.github.gkonovalov.vad.VadConfig;
 import com.iflytek.aikit.core.AiAudio;
 import com.iflytek.aikit.core.AiHandle;
 import com.iflytek.aikit.core.AiHelper;
