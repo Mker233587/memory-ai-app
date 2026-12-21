@@ -1,9 +1,9 @@
 {
-  "run_id": "50720409098",
-  "run_number": "105",
-  "commit": "2fb7912",
+  "run_id": "50720382986",
+  "run_number": "104",
+  "commit": "6da5afd",
   "status": "failure",
-  "finished_at": "2026-12-21T03:20:54.096949Z",
+  "finished_at": "2026-12-21T03:21:40.010974Z",
   "apk_url": null,
   "failure": {
     "summary": "[未找到 build.log artifact，可能是构建未失败或上传失败]",
@@ -11,6 +11,6 @@
       "[未找到 build.log artifact，可能是构建未失败或上传失败]"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50720409098"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50720382986"
   }
 }
