@@ -1,0 +1,14 @@
+{
+  "run_id": "50698983691",
+  "run_number": "90",
+  "commit": "b576aa0",
+  "status": "failure",
+  "finished_at": "2026-12-21T00:11:31.696076Z",
+  "apk_url": null,
+  "failure": {
+    "summary": "构建失败，未匹配到具体错误行（可能为环境/网络问题）",
+    "errors": [],
+    "truncated": false,
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50698983691"
+  }
+}
