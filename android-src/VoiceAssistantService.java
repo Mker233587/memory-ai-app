@@ -801,6 +801,7 @@ public class VoiceAssistantService extends Service {
     }
 
     private void speakNativeAndWait(String text, long timeoutMs, boolean enableBargeIn) {
+        Log.i(TAG, "TTS 请求: " + text + " bargeIn=" + enableBargeIn);
         bargeInTriggered = false;
         for (int i = 0; i < 100 && !ttsReady; i++) {
             sleepQuiet(100);
@@ -813,6 +814,7 @@ public class VoiceAssistantService extends Service {
         ttsLastUtteranceId = utteranceId;
         synchronized (ttsDoneLock) { ttsDone = false; }
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+        Log.i(TAG, "TTS speak 已调用, utteranceId=" + utteranceId);
 
         // 开打断检测（VOICE_COMMUNICATION 源，系统 AEC 消 TTS 回声）
         AudioRecord bargeRec = null;
@@ -874,6 +876,7 @@ public class VoiceAssistantService extends Service {
             }
         }
 
+        Log.i(TAG, "TTS 等待结束 ttsDone=" + ttsDone + " bargeIn=" + bargeInTriggered);
         // 关打断检测
         if (bargeThread != null) { try { bargeThread.interrupt(); } catch (Throwable t) {} }
         if (bargeRec != null) {
