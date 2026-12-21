@@ -635,8 +635,6 @@ public class VoiceAssistantService extends Service {
         running = false;
         stopSelf();
     }
-
-    private boolean isVoice(byte[] buf, int len) {
     
     private boolean isVoice(byte[] buf, int len) {
         for (int i = 0; i + 1 < len; i += 2) {
