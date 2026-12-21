@@ -151,11 +151,11 @@ public class VoiceAssistantService extends Service {
             }
         });
         try {
-            vad = Vad.builder()
-                    .setSampleRate(VadConfig.SampleRate.SAMPLE_RATE_16K)
-                    .setFrameSize(VadConfig.FrameSize.FRAME_SIZE_320)
-                    .setMode(VadConfig.Mode.VERY_AGGRESSIVE)
-                    .build();
+            vad = new VadWebRTC(
+                    SampleRate.SAMPLE_RATE_16K,
+                    FrameSize.FRAME_SIZE_320,
+                    Mode.VERY_AGGRESSIVE
+            );
             Log.i(TAG, "VAD 初始化成功");
         } catch (Throwable t) {
             Log.e(TAG, "VAD 初始化失败: " + t.getMessage(), t);
