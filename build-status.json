@@ -1,16 +1,27 @@
 {
-  "run_id": "50702933629",
-  "run_number": "93",
-  "commit": "bd6d1b5",
+  "run_id": "50705163049",
+  "run_number": "94",
+  "commit": "92e34a3",
   "status": "failure",
-  "finished_at": "2026-12-21T00:47:49.461404Z",
+  "finished_at": "2026-12-21T01:08:53.982380Z",
   "apk_url": null,
   "failure": {
-    "summary": "[gh 拉日志失败] run 50702933629 is still in progress; logs will be available when it is complete\n",
+    "summary": "> Task :app:compileDebugJavaWithJavac FAILED",
     "errors": [
-      "[gh 拉日志失败] run 50702933629 is still in progress; logs will be available when it is complete\n"
+      "> Task :app:compileDebugJavaWithJavac FAILED",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:23: error: package com.github.gkonovalov.android_vad does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:24: error: package com.github.gkonovalov.android_vad does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:93: error: cannot find symbol",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:151: error: cannot find symbol",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:154: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:153: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:152: error: package VadConfig does not exist",
+      "FAILURE: Build failed with an exception.",
+      "Execution failed for task ':app:compileDebugJavaWithJavac'.",
+      "> Compilation failed; see the compiler error output for details.",
+      "BUILD FAILED in 34s"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50702933629"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50705163049"
   }
 }
