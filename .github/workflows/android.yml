@@ -222,10 +222,13 @@ jobs:
           echo ""
           
       - name: Build Debug APK
+        id: build_apk
         run: |
           cd android
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
+        continue-on-error: false
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -245,6 +248,14 @@ jobs:
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
   report:
     needs: build
     if: always()
@@ -261,6 +272,14 @@ jobs:
         with:
           ref: ci-status
           path: status-branch
+
+      - name: Download build log artifact
+        if: needs.build.result == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          name: build-log
+          path: logs
+        continue-on-error: true
 
       - name: Generate build-status.json
         env:
@@ -281,40 +300,27 @@ jobs:
           errors = []
           truncated = False
           if status == 'failure':
-              try:
-                  import time
-                  time.sleep(15)
-                  out = ''
-                  err = ''
-                  for attempt in range(3):
-                      r = subprocess.run(
-                          ['gh', 'run', 'view', run_id, '--log'],
-                          capture_output=True, text=True, timeout=120
-                      )
-                      if r.stdout and len(r.stdout) > 100:
-                          out = r.stdout
-                          break
-                      err = (r.stderr or '')[:500]
-                      time.sleep(10)
-                  if not out:
-                      errors = [f'[gh 拉日志失败] {err}']
-                  else:
-                      pat = re.compile(
-                          r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
-                          re.I
-                      )
-                      lines = [l.strip() for l in out.splitlines() if pat.search(l)]
-                      seen = set(); uniq = []
-                      for l in lines:
-                          if l not in seen:
-                              seen.add(l); uniq.append(l)
-                      MAX = 60
-                      if len(uniq) > MAX:
-                          truncated = True
-                          uniq = uniq[:MAX]
-                      errors = uniq if uniq else ['[日志已拉取但未匹配到错误行，请手动查看 full_log_url]']
-              except Exception as e:
-                  errors = [f'[拉日志异常: {e}]']
+              import os as _os
+              log_path = 'logs/build.log'
+              if _os.path.exists(log_path):
+                  with open(log_path, encoding='utf-8', errors='ignore') as f:
+                      out = f.read()
+                  pat = re.compile(
+                      r'(error:|error CS|FAILURE:|FAILED|Exception|Could not resolve|Cannot find|does not exist|not found|cannot find symbol|Exit code|Process completed with exit code)',
+                      re.I
+                  )
+                  lines = [l.strip() for l in out.splitlines() if pat.search(l)]
+                  seen = set(); uniq = []
+                  for l in lines:
+                      if l not in seen:
+                          seen.add(l); uniq.append(l)
+                  MAX = 60
+                  if len(uniq) > MAX:
+                      truncated = True
+                      uniq = uniq[:MAX]
+                  errors = uniq if uniq else ['[日志已读取但未匹配到错误行，请手动查看 full_log_url]']
+              else:
+                  errors = ['[未找到 build.log artifact，可能是构建未失败或上传失败]']
 
           data = {
               'run_id': run_id,
