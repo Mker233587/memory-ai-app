@@ -17,6 +17,9 @@ import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     private static MainActivity instance;
+    private static final String PREFS = "voice_rec";
+    private static final String KEY_USER_TOKEN = "web_token";
+    private static final String KEY_WAKE_ENABLED = "wake_enabled";
 
     public static void notifyNativeDialog(String asr, String reply) {
         MainActivity a = instance;
@@ -30,7 +33,19 @@ public class MainActivity extends BridgeActivity {
             } catch (Throwable t) {}
         });
     }
-    
+
+    public static void notifyAuthExpired() {
+        MainActivity a = instance;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            try {
+                if (a.getBridge() == null || a.getBridge().getWebView() == null) return;
+                a.getBridge().getWebView().evaluateJavascript(
+                        "window.__onAuthExpired && window.__onAuthExpired()", null);
+            } catch (Throwable t) {}
+        });
+    }
+
     private TextToSpeech tts;
     private static final int REQ_RECORD_AUDIO = 200;
     private static final int REQ_NOTIFICATIONS = 100;
@@ -57,27 +72,18 @@ public class MainActivity extends BridgeActivity {
         });
         getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "AndroidTTS");
         getBridge().getWebView().addJavascriptInterface(new WakeBridge(), "AndroidWake");
-
-        WakeWordService.onWakeCallback = () -> {
-            runOnUiThread(() -> {
-                try {
-                    if (getBridge() == null || getBridge().getWebView() == null) return;
-                    getBridge().getWebView().evaluateJavascript("window.__onWake && window.__onWake()", null);
-                } catch (Throwable t) {}
-            });
-        };
     }
 
     @Override
     public void onResume() {
         super.onResume();
         try {
-            SharedPreferences sp = getSharedPreferences(VoiceRecordService.PREFS, MODE_PRIVATE);
-            boolean hasNew = sp.getBoolean(VoiceRecordService.KEY_HAS_NEW, false);
+            SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+            boolean hasNew = sp.getBoolean(VoiceAssistantService.KEY_HAS_NEW, false);
             if (hasNew) {
-                String asr = sp.getString(VoiceRecordService.KEY_PENDING_TEXT, "");
-                String reply = sp.getString(VoiceRecordService.KEY_PENDING_REPLY, "");
-                sp.edit().putBoolean(VoiceRecordService.KEY_HAS_NEW, false).apply();
+                String asr = sp.getString(VoiceAssistantService.KEY_PENDING_TEXT, "");
+                String reply = sp.getString(VoiceAssistantService.KEY_PENDING_REPLY, "");
+                sp.edit().putBoolean(VoiceAssistantService.KEY_HAS_NEW, false).apply();
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     String js = "window.__onNativeDialog && window.__onNativeDialog(" +
                             JSONObject.quote(asr) + "," + JSONObject.quote(reply) + ")";
@@ -86,9 +92,11 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Throwable t) {}
     }
-    
+
     private void startWakeService() {
         try {
+            SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+            sp.edit().putBoolean(KEY_WAKE_ENABLED, true).apply();
             Intent intent = new Intent(this, VoiceAssistantService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent);
@@ -104,6 +112,12 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void stopWakeService() {
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        sp.edit().putBoolean(KEY_WAKE_ENABLED, false).apply();
+        try { stopService(new Intent(this, VoiceAssistantService.class)); } catch (Throwable t) {}
+    }
+
     private boolean isWakeServiceRunning() {
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (am == null) return false;
@@ -116,7 +130,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (instance == this) instance = null;
-        WakeWordService.onWakeCallback = null;
         if (tts != null) {
             tts.stop();
             tts.shutdown();
@@ -162,28 +175,12 @@ public class MainActivity extends BridgeActivity {
         }
         @JavascriptInterface
         public void stop() {
-            stopService(new Intent(MainActivity.this, VoiceAssistantService.class));
-        }
-        @JavascriptInterface
-        public void pause() {
-            WakeWordService.requestPause();
-        }
-        @JavascriptInterface
-        public void resume() {
-            try {
-                if (isWakeServiceRunning()) {
-                    WakeWordService.requestResume();
-                } else {
-                    startWakeService();
-                }
-            } catch (Throwable t) {
-                android.util.Log.e("MainActivity", "resume 失败: " + t.getMessage(), t);
-            }
+            stopWakeService();
         }
         @JavascriptInterface
         public void setToken(String t) {
             try {
-                getSharedPreferences("voice_rec", MODE_PRIVATE).edit().putString("web_token", t).apply();
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_USER_TOKEN, t).apply();
             } catch (Throwable ex) {}
         }
     }
