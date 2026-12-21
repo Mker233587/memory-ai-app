@@ -93,7 +93,7 @@ public class VoiceAssistantService extends Service {
     private volatile boolean running = false;
     private Thread mainThread;
     private AudioRecord audioRecord;
-    private Vad vad;
+    private VadWebRTC vad;
 
     // TTS
     private TextToSpeech tts;
@@ -151,11 +151,13 @@ public class VoiceAssistantService extends Service {
             }
         });
         try {
-            vad = new VadWebRTC(
-                    SampleRate.SAMPLE_RATE_16K,
-                    FrameSize.FRAME_SIZE_320,
-                    Mode.VERY_AGGRESSIVE
-            );
+            vad = Vad.builder()
+                    .setSampleRate(SampleRate.SAMPLE_RATE_16K)
+                    .setFrameSize(FrameSize.FRAME_SIZE_320)
+                    .setMode(Mode.VERY_AGGRESSIVE)
+                    .setSpeechDurationMs(50)
+                    .setSilenceDurationMs(300)
+                    .build();
             Log.i(TAG, "VAD 初始化成功");
         } catch (Throwable t) {
             Log.e(TAG, "VAD 初始化失败: " + t.getMessage(), t);
