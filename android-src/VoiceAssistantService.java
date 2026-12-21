@@ -375,11 +375,17 @@ public class VoiceAssistantService extends Service {
                 if (voiceDetected) { hasVoice = true; lastVoiceTime = now; }
                 fos.write(buffer, 0, n);
                 totalBytes += n;
-                if (now - startTime >= MAX_RECORD_MS) break;
-                if (hasVoice && now - lastVoiceTime >= SILENCE_MS) break;
+                if (now - startTime >= MAX_RECORD_MS) {
+                    Log.i(TAG, "录音结束: MAX_RECORD_MS, hasVoice=" + hasVoice + ", sinceVoice=" + (now - lastVoiceTime));
+                    break;
+                }
+                if (hasVoice && now - lastVoiceTime >= SILENCE_MS) {
+                    Log.i(TAG, "录音结束: SILENCE_MS, hasVoice=" + hasVoice + ", sinceVoice=" + (now - lastVoiceTime));
+                    break;
+                }
                 // 连续对话：从最后一次检测到人声算，超时退出
                 if (now - lastVoiceTime >= LISTEN_TIMEOUT_MS) {
-                    Log.i(TAG, "沉默超时，退出连续对话");
+                    Log.i(TAG, "沉默超时，退出连续对话, hasVoice=" + hasVoice + ", sinceVoice=" + (now - lastVoiceTime));
                     silenceTimeout = true;
                     break;
                 }
@@ -412,8 +418,9 @@ public class VoiceAssistantService extends Service {
                 asrEmptyCount++;
                 Log.w(TAG, "ASR 空结果 count=" + asrEmptyCount);
                 if (asrEmptyCount >= MAX_ASR_EMPTY) {
-                    returnToWake("asr_empty", false);
+                    returnToWake("asr_empty", true);
                 } else {
+                    speakNativeAndWait("没听清，再说一遍", 10000, false);
                     state = State.LISTENING;
                 }
                 return;
