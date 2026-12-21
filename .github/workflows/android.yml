@@ -121,7 +121,7 @@ jobs:
           print('Target dir:', main_dir)
           print('Real package:', real_package)
           src_dir = 'android-src'
-          for name in ['MainActivity.java', 'VoiceAssistantService.java', 'AiKitConfig.java', 'VadCalibrationActivity.java']:
+          for name in ['MainActivity.java', 'VoiceAssistantService.java', 'AiKitConfig.java']:
               src = os.path.join(src_dir, name)
               dst = os.path.join(main_dir, name)
               if not os.path.exists(src):
@@ -157,9 +157,6 @@ jobs:
               if name not in s:
                   tag = f'        <service\n            android:name="{cls}"\n            android:exported="false"\n            android:foregroundServiceType="microphone" />\n'
                   s = s.replace('</application>', tag + '    </application>', 1)
-          if 'VadCalibrationActivity' not in s:
-              act = '        <activity\n            android:name=".VadCalibrationActivity"\n            android:exported="false" />\n'
-              s = s.replace('</application>', act + '    </application>', 1)
           open(p, 'w').write(s)
           EOF
           grep -A3 'WakeWordService' android/app/src/main/AndroidManifest.xml || true
@@ -232,11 +229,6 @@ jobs:
           ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
         continue-on-error: false
 
-      - name: Rename APK to bentley.apk
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/bentley.apk
-          ls -lh android/app/build/outputs/apk/debug/
-
       - name: Extract key errors
         if: failure()
         run: |
@@ -258,7 +250,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           files: |
-            android/app/build/outputs/apk/debug/bentley.apk
+            android/app/build/outputs/apk/debug/*.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -357,7 +349,7 @@ jobs:
               'commit': sha,
               'status': status,
               'finished_at': datetime.datetime.utcnow().isoformat() + 'Z',
-              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/bentley.apk' if status == 'success' else None,
+              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/app-debug.apk' if status == 'success' else None,
               'failure': None if status == 'success' else {
                   'summary': errors[0] if errors else '构建失败，未匹配到具体错误行（可能为环境/网络问题）',
                   'errors': errors,
@@ -384,7 +376,7 @@ jobs:
           STATUS=$(python3 -c "import json;print(json.load(open('status-branch/build-status.json'))['status'])")
           RUN_NUMBER=${{ github.run_number }}
           if [ "$STATUS" = "success" ]; then
-            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/bentley.apk"
+            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/app-debug.apk"
           else
             APK_URL=""
           fi
