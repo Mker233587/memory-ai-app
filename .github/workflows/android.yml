@@ -147,9 +147,12 @@ jobs:
 
       - name: Add FileProvider for APK install
         run: |
-          python3 - << 'EOF'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p).read()
+          mkdir -p android/app/src/main/res/xml
+          python3 - << 'PYEOF'
+          import os
+
+          manifest = 'android/app/src/main/AndroidManifest.xml'
+          s = open(manifest).read()
           if 'androidx.core.content.FileProvider' not in s:
               provider = '''        <provider
             android:name="androidx.core.content.FileProvider"
@@ -162,15 +165,16 @@ jobs:
         </provider>
 '''
               s = s.replace('</application>', provider + '    </application>', 1)
-          open(p, 'w').write(s)
-          EOF
-          mkdir -p android/app/src/main/res/xml
-          cat > android/app/src/main/res/xml/file_paths.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths>
-              <external-files-path name="apk" path="apk/" />
-          </paths>
-          EOF
+              open(manifest, 'w').write(s)
+
+          fp = 'android/app/src/main/res/xml/file_paths.xml'
+          with open(fp, 'w') as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n')
+              f.write('<paths>\n')
+              f.write('    <external-files-path name="apk" path="apk/" />\n')
+              f.write('</paths>\n')
+          print('file_paths.xml written')
+          PYEOF
 
       - name: Register VoiceAssistantService in Manifest
         run: |
