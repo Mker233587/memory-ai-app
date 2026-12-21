@@ -76,7 +76,7 @@ jobs:
       - name: Patch permissions (audio + wake + network)
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE POST_NOTIFICATIONS WAKE_LOCK ACCESS_NETWORK_STATE; do
+          for perm in RECORD_AUDIO MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE POST_NOTIFICATIONS WAKE_LOCK ACCESS_NETWORK_STATE REQUEST_INSTALL_PACKAGES; do
             if ! grep -q "android.permission.$perm" "$MANIFEST"; then
               sed -i "0,/<application/s|<application|<uses-permission android:name=\"android.permission.$perm\" />\n    <application|" "$MANIFEST"
             fi
@@ -144,6 +144,33 @@ jobs:
           sed -i "s|__BUGLY_APPID__|${{ secrets.BUGLY_APPID }}|g" "$CFG"
           sed -i "s|__DEBUG_TOKEN__|${{ secrets.DEBUG_TOKEN }}|g" "$CFG"
           grep -n 'APPID\|APIKEY\|APISECRET\|BUGLY' "$CFG" | head -15
+
+      - name: Add FileProvider for APK install
+        run: |
+          python3 - << 'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'androidx.core.content.FileProvider' not in s:
+              provider = '''        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+'''
+              s = s.replace('</application>', provider + '    </application>', 1)
+          open(p, 'w').write(s)
+          EOF
+          mkdir -p android/app/src/main/res/xml
+          cat > android/app/src/main/res/xml/file_paths.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-files-path name="apk" path="apk/" />
+          </paths>
+          EOF
 
       - name: Register VoiceAssistantService in Manifest
         run: |
