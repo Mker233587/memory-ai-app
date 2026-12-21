@@ -260,6 +260,12 @@ jobs:
           ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
         continue-on-error: false
 
+      - name: Rename APK to bentley.apk
+        run: |
+          APK=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -1)
+          cp "$APK" android/app/build/outputs/apk/debug/bentley.apk
+          ls -lh android/app/build/outputs/apk/debug/bentley.apk
+
       - name: Extract key errors
         if: failure()
         run: |
@@ -271,7 +277,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: memory-ai-app-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/bentley.apk
           if-no-files-found: error
 
       - name: Upload APK to Release
@@ -281,7 +287,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           files: |
-            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/bentley.apk
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -380,7 +386,7 @@ jobs:
               'commit': sha,
               'status': status,
               'finished_at': datetime.datetime.utcnow().isoformat() + 'Z',
-              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/app-debug.apk' if status == 'success' else None,
+              'apk_url': f'https://github.com/{repo}/releases/download/build-{run_number}/bentley.apk' if status == 'success' else None,
               'failure': None if status == 'success' else {
                   'summary': errors[0] if errors else '构建失败，未匹配到具体错误行（可能为环境/网络问题）',
                   'errors': errors,
@@ -407,7 +413,7 @@ jobs:
           STATUS=$(python3 -c "import json;print(json.load(open('status-branch/build-status.json'))['status'])")
           RUN_NUMBER=${{ github.run_number }}
           if [ "$STATUS" = "success" ]; then
-            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/app-debug.apk"
+            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/bentley.apk"
           else
             APK_URL=""
           fi
