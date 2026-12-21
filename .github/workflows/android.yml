@@ -232,6 +232,11 @@ jobs:
           ./gradlew assembleDebug --no-daemon 2>&1 | tee ../build.log
         continue-on-error: false
 
+      - name: Rename APK to bentley.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/bentley.apk
+          ls -lh android/app/build/outputs/apk/debug/
+
       - name: Extract key errors
         if: failure()
         run: |
