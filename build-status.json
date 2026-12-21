@@ -1,9 +1,9 @@
 {
-  "run_id": "50835766631",
-  "run_number": "121",
-  "commit": "fe729fb",
+  "run_id": "50853085254",
+  "run_number": "122",
+  "commit": "d4a7e70",
   "status": "success",
-  "finished_at": "2026-12-21T15:38:31.628530Z",
-  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-121/app-debug.apk",
+  "finished_at": "2026-12-21T17:05:47.316611Z",
+  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-122/app-debug.apk",
   "failure": null
 }
