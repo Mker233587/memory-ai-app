@@ -86,6 +86,8 @@ public class VoiceAssistantService extends Service {
     public static final String KEY_PENDING_TEXT = "pending_asr_text";
     public static final String KEY_PENDING_REPLY = "pending_ai_reply";
     public static final String KEY_HAS_NEW = "has_new_message";
+    public static final String KEY_USER_TOKEN = "web_token";
+    public static final String KEY_WAKE_ENABLED = "wake_enabled";
 
     private enum State { IDLE_WAKE, LISTENING, PROCESSING, SPEAKING }
 
@@ -192,6 +194,11 @@ public class VoiceAssistantService extends Service {
         boolean oldAlive = mainThread != null && mainThread.isAlive();
         Log.i(TAG, "onStartCommand running=" + running + " oldThreadAlive=" + oldAlive);
         if (running || oldAlive) return START_STICKY;
+        if (!isWakeEnabled()) {
+            Log.i(TAG, "唤醒开关未打开，不启动监听");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         running = true;
         wakeHit.set(false);
         turnCount = 0;
@@ -259,6 +266,7 @@ public class VoiceAssistantService extends Service {
             wakeHit.set(false);
             byte[] buffer = new byte[BUFFER_SIZE];
             while (running && state == State.IDLE_WAKE) {
+                if (!isWakeEnabled()) { Log.i(TAG, "唤醒开关已关闭，退出监听"); break; }
                 int n = audioRecord.read(buffer, 0, BUFFER_SIZE);
                 if (n > 0) writeAudio(buffer, n);
                 if (wakeHit.get()) break;
@@ -690,6 +698,7 @@ public class VoiceAssistantService extends Service {
             throw ie;
         }
         Log.i(TAG, "ASR HTTP " + code + " resp=" + resp);
+        if (code == 401) { handleAuthExpired(); return null; }
         if (code != 200) return null;
         JSONObject j = new JSONObject(resp);
         return j.optString("text", "").trim();
@@ -700,7 +709,9 @@ public class VoiceAssistantService extends Service {
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setDoOutput(true);
         conn.setRequestMethod("POST");
-        conn.setRequestProperty("Authorization", "Bearer " + AiKitConfig.DEBUG_TOKEN);
+        String token = getUserToken();
+        if (token == null || token.isEmpty()) { handleAuthExpired(); return null; }
+        conn.setRequestProperty("Authorization", "Bearer " + token);
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(60000);
@@ -722,6 +733,7 @@ public class VoiceAssistantService extends Service {
             throw ie;
         }
         Log.i(TAG, "CHAT HTTP " + code + " resp=" + resp);
+        if (code == 401) { handleAuthExpired(); return null; }
         if (code != 200) return null;
         JSONObject j = new JSONObject(resp);
         return j.optString("reply", "").trim();
@@ -773,15 +785,6 @@ public class VoiceAssistantService extends Service {
                         if (n <= 0) continue;
                         long now = System.currentTimeMillis();
                         if (now - speakStart < BARGE_IN_COOLDOWN_MS) continue;
-                        if (now - speakStart < 1000) {
-                            // 播报开头 1 秒内，每 100ms 打一次采样峰值，看有没有录到人声
-                            int peak = 0;
-                            for (int i = 0; i + 1 < n; i += 2) {
-                                int sample = (short) ((buf[i] & 0xFF) | (buf[i + 1] << 8));
-                                if (Math.abs(sample) > peak) peak = Math.abs(sample);
-                            }
-                            Log.i(TAG, "barge 采样 peak=" + peak);
-                        }
                         if (isVoiceAbove(buf, n, BARGE_IN_THRESHOLD)) {                            if (sustainStart == 0) sustainStart = now;
                             if (now - sustainStart >= BARGE_IN_SUSTAIN_MS) {
                                 Log.i(TAG, "打断触发，停止 TTS");
