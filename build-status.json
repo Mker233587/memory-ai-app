@@ -1,9 +1,9 @@
 {
-  "run_id": "50705422660",
-  "run_number": "95",
-  "commit": "bd0da65",
+  "run_id": "50706030195",
+  "run_number": "96",
+  "commit": "2526070",
   "status": "failure",
-  "finished_at": "2026-12-21T01:09:43.169552Z",
+  "finished_at": "2026-12-21T01:15:53.462200Z",
   "apk_url": null,
   "failure": {
     "summary": "> Task :app:compileDebugJavaWithJavac FAILED",
@@ -12,16 +12,16 @@
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:23: error: package com.github.gkonovalov.vad does not exist",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:24: error: package com.github.gkonovalov.vad does not exist",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:93: error: cannot find symbol",
-      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:151: error: cannot find symbol",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:154: error: package VadConfig does not exist",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:153: error: package VadConfig does not exist",
       "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:152: error: package VadConfig does not exist",
+      "/home/runner/work/memory-ai-app/memory-ai-app/android/app/src/main/java/dev/memoryai/app/VoiceAssistantService.java:151: error: cannot find symbol",
       "FAILURE: Build failed with an exception.",
       "Execution failed for task ':app:compileDebugJavaWithJavac'.",
       "> Compilation failed; see the compiler error output for details.",
-      "BUILD FAILED in 38s"
+      "BUILD FAILED in 44s"
     ],
     "truncated": false,
-    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50705422660"
+    "full_log_url": "https://github.com/Mker233587/memory-ai-app/actions/runs/50706030195"
   }
 }
