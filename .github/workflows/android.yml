@@ -384,7 +384,7 @@ jobs:
           STATUS=$(python3 -c "import json;print(json.load(open('status-branch/build-status.json'))['status'])")
           RUN_NUMBER=${{ github.run_number }}
           if [ "$STATUS" = "success" ]; then
-            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/app-debug.apk"
+            APK_URL="https://github.com/${{ github.repository }}/releases/download/build-${RUN_NUMBER}/bentley.apk"
           else
             APK_URL=""
           fi
