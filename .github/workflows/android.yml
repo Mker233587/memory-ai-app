@@ -148,33 +148,33 @@ jobs:
       - name: Add FileProvider for APK install
         run: |
           mkdir -p android/app/src/main/res/xml
-          python3 - << 'PYEOF'
-          import os
-
+          cat > android/app/src/main/res/xml/file_paths.xml << 'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-files-path name="apk" path="apk/" />
+          </paths>
+          XML
+          python3 - << 'PY'
           manifest = 'android/app/src/main/AndroidManifest.xml'
           s = open(manifest).read()
           if 'androidx.core.content.FileProvider' not in s:
-              provider = '''        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-'''
+              lines = [
+                  '        <provider',
+                  '            android:name="androidx.core.content.FileProvider"',
+                  '            android:authorities="${applicationId}.fileprovider"',
+                  '            android:exported="false"',
+                  '            android:grantUriPermissions="true">',
+                  '            <meta-data',
+                  '                android:name="android.support.FILE_PROVIDER_PATHS"',
+                  '                android:resource="@xml/file_paths" />',
+                  '        </provider>',
+                  ''
+              ]
+              provider = '\n'.join(lines)
               s = s.replace('</application>', provider + '    </application>', 1)
               open(manifest, 'w').write(s)
-
-          fp = 'android/app/src/main/res/xml/file_paths.xml'
-          with open(fp, 'w') as f:
-              f.write('<?xml version="1.0" encoding="utf-8"?>\n')
-              f.write('<paths>\n')
-              f.write('    <external-files-path name="apk" path="apk/" />\n')
-              f.write('</paths>\n')
-          print('file_paths.xml written')
-          PYEOF
+          print('FileProvider patched')
+          PY
 
       - name: Register VoiceAssistantService in Manifest
         run: |
