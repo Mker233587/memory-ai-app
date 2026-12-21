@@ -2,11 +2,28 @@ package dev.memoryai.app;
 
 import android.Manifest;
 import android.app.ActivityManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Log;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
@@ -18,6 +35,9 @@ import java.util.Locale;
 public class MainActivity extends BridgeActivity {
     private static MainActivity instance;
     private static final String PREFS = "voice_rec";
+    private static final String UPDATE_CHANNEL_ID = "app_update";
+    private static final int UPDATE_NOTIFICATION_ID = 2001;
+    private static volatile boolean updateNoticeShown = false;
     private static final String KEY_USER_TOKEN = "web_token";
     private static final String KEY_WAKE_ENABLED = "wake_enabled";
 
@@ -72,8 +92,10 @@ public class MainActivity extends BridgeActivity {
         });
         getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "AndroidTTS");
         getBridge().getWebView().addJavascriptInterface(new WakeBridge(), "AndroidWake");
+        getBridge().getWebView().addJavascriptInterface(new UpdateBridge(), "AndroidUpdate");
+        createUpdateChannel();
+        checkUpdateOnStart();
     }
-
     @Override
     public void onResume() {
         super.onResume();
@@ -91,6 +113,21 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         } catch (Throwable t) {}
+        handleUpdateIntent(getIntent());
+    }
+
+    private void handleUpdateIntent(Intent intent) {
+        if (intent == null) return;
+        boolean openUpdate = intent.getBooleanExtra("open_update_dialog", false);
+        if (!openUpdate) return;
+        intent.removeExtra("open_update_dialog");
+        runOnUiThread(() -> {
+            try {
+                if (getBridge() == null || getBridge().getWebView() == null) return;
+                getBridge().getWebView().evaluateJavascript(
+                        "window.__onOpenUpdateDialog && window.__onOpenUpdateDialog()", null);
+            } catch (Throwable t) {}
+        });
     }
 
     private void startWakeService() {
@@ -125,6 +162,13 @@ public class MainActivity extends BridgeActivity {
             if (VoiceAssistantService.class.getName().equals(info.service.getClassName())) return true;
         }
         return false;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleUpdateIntent(intent);
     }
 
     @Override
@@ -182,6 +226,157 @@ public class MainActivity extends BridgeActivity {
             try {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_USER_TOKEN, t).apply();
             } catch (Throwable ex) {}
+        }
+    }
+
+    private void createUpdateChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(UPDATE_CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_HIGH);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.createNotificationChannel(ch);
+        }
+    }
+
+    private int getCurrentVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private JSONObject checkLatestApk() {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(AiKitConfig.API_BASE + "/api/apk/list");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(12000);
+            int code = conn.getResponseCode();
+            if (code != 200) return null;
+            InputStream is = conn.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            int n;
+            while ((n = is.read(b)) > 0) bos.write(b, 0, n);
+            is.close();
+            JSONObject d = new JSONObject(new String(bos.toByteArray(), "UTF-8"));
+            JSONArray apks = d.optJSONArray("apks");
+            if (apks == null || apks.length() == 0) return null;
+            JSONObject latest = apks.getJSONObject(0);
+            String tag = latest.optString("release_tag", "");
+            int latestCode = 0;
+            try {
+                latestCode = Integer.parseInt(tag.replace("build-", "").trim());
+            } catch (Throwable t) {}
+            JSONObject out = new JSONObject();
+            out.put("hasUpdate", latestCode > getCurrentVersionCode());
+            out.put("latestCode", latestCode);
+            out.put("tag", tag);
+            out.put("downloadUrl", AiKitConfig.API_BASE + latest.optString("download_url", ""));
+            out.put("assetName", latest.optString("asset_name", "app-debug.apk"));
+            return out;
+        } catch (Throwable t) {
+            Log.w("MainActivity", "checkLatestApk 失败: " + t.getMessage());
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private void checkUpdateOnStart() {
+        new Thread(() -> {
+            JSONObject info = checkLatestApk();
+            if (info != null && info.optBoolean("hasUpdate", false)) {
+                showUpdateNotification(info.optInt("latestCode", 0), info.optString("tag", ""));
+            }
+        }, "UpdateCheck").start();
+    }
+
+    private void showUpdateNotification(int latestCode, String tag) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+            }
+            Intent i = new Intent(this, MainActivity.class);
+            i.putExtra("open_update_dialog", true);
+            i.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, 2002, i, flags);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, UPDATE_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            b.setContentTitle("发现新版本")
+                    .setContentText("新版本 " + tag + " 已发布，点击更新")
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.notify(UPDATE_NOTIFICATION_ID, b.build());
+        } catch (Throwable t) {}
+    }
+
+    private void downloadAndInstall(String urlStr, String fileName) {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(urlStr);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(120000);
+                conn.setInstanceFollowRedirects(true);
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    Log.w("MainActivity", "下载失败 HTTP " + code);
+                    return;
+                }
+                File dir = new File(getExternalFilesDir(null), "apk");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, fileName);
+                InputStream is = conn.getInputStream();
+                FileOutputStream fos = new FileOutputStream(out);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+                fos.flush(); fos.close(); is.close();
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                    Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                    settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(settings);
+                    return;
+                }
+                Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+                Intent install = new Intent(Intent.ACTION_VIEW);
+                install.setDataAndType(uri, "application/vnd.android.package-archive");
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(install);
+            } catch (Throwable t) {
+                Log.e("MainActivity", "下载安装失败: " + t.getMessage(), t);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "ApkDownload").start();
+    }
+
+    class UpdateBridge {
+        @JavascriptInterface
+        public int getVersionCode() {
+            return getCurrentVersionCode();
+        }
+
+        @JavascriptInterface
+        public String checkUpdate() {
+            JSONObject info = checkLatestApk();
+            if (info == null) return "{\"error\":\"检查失败\"}";
+            return info.toString();
+        }
+
+        @JavascriptInterface
+        public void downloadAndInstall(String url, String fileName) {
+            downloadAndInstall(url, fileName);
         }
     }
 }
