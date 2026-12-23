@@ -1,9 +1,9 @@
 {
-  "run_id": "50909168695",
-  "run_number": "129",
-  "commit": "29e2861",
+  "run_id": "51466179836",
+  "run_number": "130",
+  "commit": "65545de",
   "status": "success",
-  "finished_at": "2026-12-21T22:02:17.586793Z",
-  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-129/bentley.apk",
+  "finished_at": "2026-12-23T23:46:58.767358Z",
+  "apk_url": "https://github.com/Mker233587/memory-ai-app/releases/download/build-130/bentley.apk",
   "failure": null
 }
