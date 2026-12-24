@@ -38,6 +38,7 @@ public class MainActivity extends BridgeActivity {
     private static final String UPDATE_CHANNEL_ID = "app_update";
     private static final int UPDATE_NOTIFICATION_ID = 2001;
     private static final int DOWNLOAD_NOTIFICATION_ID = 2003;
+    private static final int INSTALL_NOTIFICATION_ID = 2005;
     private static volatile boolean updateNoticeShown = false;
     private static volatile boolean downloadCanceled = false;
     private static final String KEY_USER_TOKEN = "web_token";
@@ -378,26 +379,14 @@ public class MainActivity extends BridgeActivity {
                 }
                 fos.flush(); fos.close(); is.close();
 
-                showDownloadProgressNotification(100, total, fileName);
+                cancelDownloadNotification();
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
-                    cancelDownloadNotification();
                     Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
                     settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(settings);
                     return;
                 }
-                Uri uri;
-                try {
-                    uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
-                } catch (Throwable fe) {
-                    Log.e("MainActivity", "FileProvider 失败: " + fe.getMessage(), fe);
-                    uri = Uri.fromFile(out);
-                }
-                Intent install = new Intent(Intent.ACTION_VIEW);
-                install.setDataAndType(uri, "application/vnd.android.package-archive");
-                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(install);
-                cancelDownloadNotification();
+                showInstallNotification(out, fileName);
             } catch (Throwable t) {
                 Log.e("MainActivity", "下载安装失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
                 cancelDownloadNotification();
@@ -439,6 +428,35 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable t) {}
     }
 
+    private void showInstallNotification(File apkFile, String fileName) {
+        try {
+            Uri uri;
+            try {
+                uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            } catch (Throwable fe) {
+                Log.e("MainActivity", "FileProvider 失败: " + fe.getMessage(), fe);
+                uri = Uri.fromFile(apkFile);
+            }
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, 2006, install, flags);
+
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, UPDATE_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            b.setContentTitle("下载完成")
+                    .setContentText("点击安装 " + fileName)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.notify(INSTALL_NOTIFICATION_ID, b.build());
+        } catch (Throwable t) {}
+    }
+
     class UpdateBridge {
         @JavascriptInterface
         public int getVersionCode() {
@@ -449,6 +467,11 @@ public class MainActivity extends BridgeActivity {
         public String checkUpdate() {
             JSONObject info = checkLatestApk();
             if (info == null) return "{\"error\":\"检查失败\"}";
+            try {
+                if (info.optBoolean("hasUpdate", false)) {
+                    showUpdateNotification(info.optInt("latestCode", 0), info.optString("tag", ""));
+                }
+            } catch (Throwable t) {}
             return info.toString();
         }
 
