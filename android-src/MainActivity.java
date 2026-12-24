@@ -386,7 +386,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String downloadAndInstall(String url, String fileName) {
             try {
-                downloadAndInstall(url, fileName);
+                MainActivity.this.downloadAndInstall(url, fileName);
                 return "ok";
             } catch (Throwable t) {
                 Log.e("MainActivity", "UpdateBridge.downloadAndInstall 异常: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
