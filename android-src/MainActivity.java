@@ -37,7 +37,9 @@ public class MainActivity extends BridgeActivity {
     private static final String PREFS = "voice_rec";
     private static final String UPDATE_CHANNEL_ID = "app_update";
     private static final int UPDATE_NOTIFICATION_ID = 2001;
+    private static final int DOWNLOAD_NOTIFICATION_ID = 2003;
     private static volatile boolean updateNoticeShown = false;
+    private static volatile boolean downloadCanceled = false;
     private static final String KEY_USER_TOKEN = "web_token";
     private static final String KEY_WAKE_ENABLED = "wake_enabled";
 
@@ -168,6 +170,11 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && "cancel_download".equals(intent.getAction())) {
+            downloadCanceled = true;
+            cancelDownloadNotification();
+            return;
+        }
         handleUpdateIntent(intent);
     }
 
@@ -319,8 +326,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void downloadAndInstall(String urlStr, String fileName) {
+        downloadCanceled = false;
         new Thread(() -> {
             HttpURLConnection conn = null;
+            File out = null;
             try {
                 Log.i("MainActivity", "downloadAndInstall start url=" + urlStr + " name=" + fileName);
                 URL url = new URL(urlStr);
@@ -331,21 +340,47 @@ public class MainActivity extends BridgeActivity {
                 int code = conn.getResponseCode();
                 if (code != 200) {
                     Log.w("MainActivity", "下载失败 HTTP " + code);
+                    cancelDownloadNotification();
                     return;
                 }
+                int total = conn.getContentLength();
                 File baseDir = getExternalFilesDir(null);
                 if (baseDir == null) baseDir = getCacheDir();
                 File dir = new File(baseDir, "apk");
                 if (!dir.exists()) dir.mkdirs();
-                File out = new File(dir, fileName);
+                File[] oldFiles = dir.listFiles();
+                if (oldFiles != null) {
+                    for (File f : oldFiles) f.delete();
+                }
+                out = new File(dir, fileName);
                 InputStream is = conn.getInputStream();
                 FileOutputStream fos = new FileOutputStream(out);
                 byte[] buf = new byte[8192];
                 int n;
-                while ((n = is.read(buf)) > 0) fos.write(buf, 0, n);
+                long downloaded = 0;
+                long lastNotify = 0;
+                while ((n = is.read(buf)) > 0) {
+                    if (downloadCanceled) {
+                        fos.close();
+                        is.close();
+                        out.delete();
+                        cancelDownloadNotification();
+                        return;
+                    }
+                    fos.write(buf, 0, n);
+                    downloaded += n;
+                    long now = System.currentTimeMillis();
+                    if (now - lastNotify > 300) {
+                        lastNotify = now;
+                        int pct = total > 0 ? (int) (downloaded * 100 / total) : -1;
+                        showDownloadProgressNotification(pct, total, fileName);
+                    }
+                }
                 fos.flush(); fos.close(); is.close();
 
+                showDownloadProgressNotification(100, total, fileName);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                    cancelDownloadNotification();
                     Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
                     settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(settings);
@@ -362,12 +397,46 @@ public class MainActivity extends BridgeActivity {
                 install.setDataAndType(uri, "application/vnd.android.package-archive");
                 install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(install);
+                cancelDownloadNotification();
             } catch (Throwable t) {
                 Log.e("MainActivity", "下载安装失败: " + t.getClass().getSimpleName() + " " + t.getMessage(), t);
+                cancelDownloadNotification();
             } finally {
                 if (conn != null) conn.disconnect();
             }
         }, "ApkDownload").start();
+    }
+
+    private void showDownloadProgressNotification(int pct, int total, String fileName) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            Intent cancel = new Intent(this, MainActivity.class);
+            cancel.setAction("cancel_download");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent cancelPi = PendingIntent.getActivity(this, 2004, cancel, flags);
+
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, UPDATE_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            b.setContentTitle("正在下载 " + fileName)
+                    .setContentText(pct >= 0 ? ("下载中 " + pct + "%") : "下载中...")
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setAutoCancel(false)
+                    .setOngoing(true)
+                    .addAction(new Notification.Action.Builder(null, "取消", cancelPi).build());
+            if (pct >= 0) b.setProgress(100, pct, false);
+            else b.setProgress(0, 0, true);
+            nm.notify(DOWNLOAD_NOTIFICATION_ID, b.build());
+        } catch (Throwable t) {}
+    }
+
+    private void cancelDownloadNotification() {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.cancel(DOWNLOAD_NOTIFICATION_ID);
+        } catch (Throwable t) {}
     }
 
     class UpdateBridge {
