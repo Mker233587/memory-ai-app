@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
     private static MainActivity instance;
     private static final String PREFS = "voice_rec";
     private static final String UPDATE_CHANNEL_ID = "app_update";
+    private static final String DOWNLOAD_CHANNEL_ID = "app_download";
     private static final int UPDATE_NOTIFICATION_ID = 2001;
     private static final int DOWNLOAD_NOTIFICATION_ID = 2003;
     private static final int INSTALL_NOTIFICATION_ID = 2005;
@@ -239,9 +240,13 @@ public class MainActivity extends BridgeActivity {
 
     private void createUpdateChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(UPDATE_CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_HIGH);
             NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.createNotificationChannel(ch);
+            if (nm == null) return;
+            NotificationChannel ch = new NotificationChannel(UPDATE_CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(ch);
+            NotificationChannel dl = new NotificationChannel(DOWNLOAD_CHANNEL_ID, "下载进度", NotificationManager.IMPORTANCE_LOW);
+            dl.setShowBadge(false);
+            nm.createNotificationChannel(dl);
         }
     }
 
@@ -371,7 +376,7 @@ public class MainActivity extends BridgeActivity {
                     fos.write(buf, 0, n);
                     downloaded += n;
                     long now = System.currentTimeMillis();
-                    if (now - lastNotify > 300) {
+                    if (now - lastNotify > 800) {
                         lastNotify = now;
                         int pct = total > 0 ? (int) (downloaded * 100 / total) : -1;
                         showDownloadProgressNotification(pct, total, fileName);
@@ -407,12 +412,13 @@ public class MainActivity extends BridgeActivity {
             PendingIntent cancelPi = PendingIntent.getActivity(this, 2004, cancel, flags);
 
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                    ? new Notification.Builder(this, UPDATE_CHANNEL_ID)
+                    ? new Notification.Builder(this, DOWNLOAD_CHANNEL_ID)
                     : new Notification.Builder(this);
             b.setContentTitle("正在下载 " + fileName)
                     .setContentText(pct >= 0 ? ("下载中 " + pct + "%") : "下载中...")
                     .setSmallIcon(android.R.drawable.stat_sys_download)
                     .setAutoCancel(false)
+                    .setOnlyAlertOnce(true)
                     .setOngoing(true)
                     .addAction(new Notification.Action.Builder(null, "取消", cancelPi).build());
             if (pct >= 0) b.setProgress(100, pct, false);
